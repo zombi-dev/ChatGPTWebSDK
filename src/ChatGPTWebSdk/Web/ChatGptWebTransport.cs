@@ -193,9 +193,21 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
             answers = await _options.SentinelChallengeProvider.GetAnswersAsync(new(account, (JsonObject)body.DeepClone(), requirements.DeepClone()), ct).ConfigureAwait(false);
             foreach (var pair in answers.Headers()) extra[pair.Key] = pair.Value;
         }
-        foreach (var (challenge, header) in new[] { ("turnstile", "OpenAI-Sentinel-Turnstile-Token"), ("proofofwork", "OpenAI-Sentinel-Proof-Token"), ("arkose", "OpenAI-Sentinel-Arkose-Token") })
-            if (requirements?[challenge]?["required"]?.GetValue<bool>() == true && !extra.Any(h => h.Key.Equals(header, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(h.Value)))
-                throw new WebChallengeException(challenge);
+        if (requirements != null)
+        {
+            if (requirements is not JsonObject) throw JsonFields.Invalid();
+            List<string> missing = [];
+            foreach (var (challenge, header) in new[] { ("turnstile", "Turnstile"), ("proofofwork", "Proof"), ("arkose", "Arkose"), ("so", "SO") })
+            {
+                if (requirements[challenge] is not { } requirement) continue;
+                if (requirement is not JsonObject || requirement["required"] is not null && requirement.Number<bool>("required") is null)
+                    throw new SdkException("Unexpected verification requirements format. Check endpoint compatibility.", "unsupported_requirements_format");
+                if (requirement.Number<bool>("required") == true &&
+                    (!extra.TryGetValue($"OpenAI-Sentinel-{header}-Token", out var answer) || string.IsNullOrWhiteSpace(answer)))
+                    missing.Add(challenge);
+            }
+            if (missing.Count > 0) throw new WebChallengeException(WebChallengeStage.Requirements, missing);
+        }
         if (requirements is not null && _options.Endpoints.RequirementsFinalize is not null)
         {
             var finalize = new JsonObject { ["prepare_token"] = requirements["prepare_token"]?.DeepClone() ?? throw new SdkException("Sentinel prepare response has no token.", "unsupported_requirements_format") };
