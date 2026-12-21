@@ -38,7 +38,7 @@ export function fingerprintHtml(html) {
 export async function probePublic(fetcher = fetch) {
   try {
     const response = await fetcher('https://chatgpt.com/', {
-      redirect: 'manual', signal: AbortSignal.timeout(45000), headers: { 'user-agent': 'Mozilla/5.0 ChatGPTWebSdkMonitor/1.4', accept: 'text/html' }
+      redirect: 'manual', signal: AbortSignal.timeout(45000), headers: { 'user-agent': 'ChatGPTWebSdkMonitor/2.0', accept: 'text/html' }
     });
     if (response.status === 403 || response.status === 429 || response.headers.get('cf-mitigated') === 'challenge') return { status: 'blocked', code: 'public_access_challenge', fingerprint: null };
     if (response.status !== 200) return { status: response.status >= 500 ? 'blocked' : 'failed', code: `public_http_${response.status}`, fingerprint: null };

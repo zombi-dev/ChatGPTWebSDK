@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "ui": "05c6d7cf57341742207f9835ff77f645136c8d9eee4e9f64d464933dabe3776b",
-  "uiSource": "browser",
+  "ui": "7b8766ee24ef7aa839e54433b50c0db0ba65b7dbe08269636fc586468e257bb9",
+  "uiSource": "public",
   "apiShape": "7afde4f239ea8282b24e470341a365ea657dfe23bbbdedeae52546761232111e",
   "catalog": [
     "gpt-5-3-mini",

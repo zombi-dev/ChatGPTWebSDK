@@ -3,13 +3,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $taskVersion = (Get-Content -LiteralPath (Join-Path $taskRoot 'VERSION') -Raw).Trim()
-$taskRelease = Join-Path $taskRoot 'artifacts/release'
+$taskRelease = Join-Path $taskRoot "artifacts/dist/$taskVersion/release"
 $taskNames = @(
-    "ChatGPTWebSdk.$taskVersion.nupkg", "ChatGPTWebSdk.Browser.$taskVersion.nupkg", "ChatGPTWebSdk.OpenAI.$taskVersion.nupkg",
+    "ChatGPTWebSdk.$taskVersion.nupkg", "ChatGPTWebSdk.Native.$taskVersion.nupkg", "ChatGPTWebSdk.OpenAI.$taskVersion.nupkg",
     "ChatGPTWebSdk-DLLs-$taskVersion.zip", "ChatGPTWebSdk-Proxy-$taskVersion.zip",
-    "chatgpt-web-sdk-auth-chromium-$taskVersion.zip", "chatgpt-web-sdk-auth-firefox-$taskVersion.zip", "chatgpt-web-sdk-auth-firefox-$taskVersion.xpi",
-    "ChatGPTWebSdk-Bundle-win-x64-$taskVersion.zip", "ChatGPTWebSdk-Bundle-linux-x64-$taskVersion.tar.gz",
-    "ChatGPTWebSdk-Bundle-osx-x64-$taskVersion.tar.gz", "ChatGPTWebSdk-Bundle-osx-arm64-$taskVersion.tar.gz"
+    "chatgpt-web-sdk-auth-chromium-$taskVersion.zip", "chatgpt-web-sdk-auth-firefox-$taskVersion.zip", "chatgpt-web-sdk-auth-firefox-$taskVersion.xpi"
 )
 $taskFiles = @($taskNames | ForEach-Object { Join-Path $taskRelease $_ })
 foreach ($taskFile in $taskFiles) { if (!(Test-Path -LiteralPath $taskFile) -or (Get-Item -LiteralPath $taskFile).Length -eq 0) { throw "Required release asset is missing: $([IO.Path]::GetFileName($taskFile))" } }

@@ -26,7 +26,7 @@
       "credentials": {
         "accessToken": "SET_LOCALLY",
         "cookieHeader": "SET_LOCALLY",
-        "userAgent": "USE_CAPTURED_USER_AGENT",
+        "userAgent": "ChatGPTWebSdk/2.0",
         "headers": {}
       }
     }
@@ -47,10 +47,5 @@
   ],
   "modelAliases": {},
   "mode": "apiOnly",
-  "httpDriver": "dotNet",
-  "browser": {
-    "timeout": "00:02:00",
-    "maxRetries": 3,
-    "retryDelay": "00:00:05"
-  }
+  "httpDriver": "dotNet"
 }

@@ -1,0 +1,66 @@
+param([Parameter(Mandatory)][string]$Stage, [Parameter(Mandatory)][string]$Version)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$release = Join-Path $Stage 'release'
+$sums = Get-Content -LiteralPath "$release/SHA256SUMS.txt"
+if ($sums.Count -ne 8 -or @(Get-ChildItem -LiteralPath $release -File).Count -ne 9) { throw 'Unexpected number of release assets.' }
+foreach ($line in $sums) {
+    $digest, $name = $line -split '  ', 2
+    if ([IO.Path]::GetFileName($name) -ne $name) { throw 'Unexpected asset path.' }
+    $file = Join-Path $release $name
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $digest) { throw 'Release digest mismatch.' }
+    $archive = [IO.Compression.ZipFile]::OpenRead($file)
+    try {
+        $paths = @($archive.Entries | ForEach-Object { $_.FullName })
+        if (!$paths.Count -or ($paths -match '(?i)(Playwright|ChatGPTWebSdk\.Browser|\.har$|\.sessions/|\.local/|authentication\.txt|\.env$|(^|/)\.\./)')) {
+            throw "Invalid archive content in $name."
+        }
+        if ($name.EndsWith('.nupkg') -and ($paths -notcontains 'README.md' -or !($paths -match '^lib/net8\.0/.*\.dll$'))) {
+            throw "Incomplete NuGet package $name."
+        }
+    }
+    finally { $archive.Dispose() }
+}
+$check = Join-Path $Stage 'verification'
+[IO.Compression.ZipFile]::ExtractToDirectory("$release/ChatGPTWebSdk-DLLs-$Version.zip", "$check/dlls")
+dotnet build "$check/dlls/QuickStart" -c Release --nologo
+if ($LASTEXITCODE -ne 0) { throw 'QuickStart did not compile from the DLL archive.' }
+$assemblyVersion = [Reflection.AssemblyName]::GetAssemblyName("$check/dlls/OpenAI.dll").Version
+if ($assemblyVersion -ne [version]'2.14.0.0') { throw 'Unexpected replacement assembly version.' }
+# Keep previously cached local builds of the same version out of the consumer check.
+$feed = [Security.SecurityElement]::Escape($release)
+@"
+<configuration>
+  <packageSources><clear/><add key="local" value="$feed"/><add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources>
+  <packageSourceMapping>
+    <packageSource key="local"><package pattern="ChatGPTWebSdk*"/></packageSource>
+    <packageSource key="nuget"><package pattern="*"/></packageSource>
+  </packageSourceMapping>
+</configuration>
+"@ | Set-Content -LiteralPath "$check/NuGet.Config"
+foreach ($package in @('ChatGPTWebSdk','ChatGPTWebSdk.Native','ChatGPTWebSdk.OpenAI')) {
+    $path = Join-Path $check $package
+    New-Item -ItemType Directory -Path $path -Force | Out-Null
+    @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><PackageReference Include="$package" Version="[$Version]" /></ItemGroup>
+</Project>
+"@ | Set-Content -LiteralPath "$path/Consumer.csproj"
+    $client = switch ($package) {
+        'ChatGPTWebSdk.Native' { '_ = ChatGPTWebSdk.Native.ChatGPTOfficial.CreateClient("synthetic").GetChatClient("fixture");' }
+        'ChatGPTWebSdk.OpenAI' { '_ = OpenAI.ChatGPTOfficial.CreateClient("synthetic").GetChatClient("fixture");' }
+        default { 'using var api = new ChatGPTWebSdk.OpenAI.ApiSession("synthetic");' }
+    }
+    @"
+$client
+var code = ChatGPTWebSdk.Conversations.ChatCode.Parse("https://chatgpt.com/share/example");
+if (code.Kind != ChatGPTWebSdk.Conversations.ChatKind.Share) throw new Exception("Unexpected code.");
+"@ | Set-Content -LiteralPath "$path/Program.cs"
+    dotnet restore $path --packages "$check/packages" --configfile "$check/NuGet.Config" --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Restore failed for $package." }
+    dotnet run --project $path -c Release --no-restore
+    if ($LASTEXITCODE -ne 0) { throw "Consumer failed for $package." }
+}
+Write-Host 'Verified eight assets, QuickStart and all three NuGet consumers.'

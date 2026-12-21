@@ -15,7 +15,7 @@ async function verifyReleaseSource({ github, context }) {
   const version = Buffer.from(versionFile.content, 'base64').toString('utf8').trim();
   if (!/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(version)) throw new Error('Invalid release version.');
   const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, { ...repo, run_id: run.id, per_page: 100 });
-  const names = ['browser-linux-x64', 'browser-osx-arm64', 'browser-osx-x64', 'browser-win-x64', 'release-common'];
+  const names = ['release-common'];
   if (artifacts.length !== names.length || names.some(n => artifacts.filter(a => a.name === n && !a.expired && a.size_in_bytes > 0 &&
       a.workflow_run?.id === run.id && a.workflow_run?.head_sha === run.head_sha).length !== 1)) throw new Error('Incomplete or mismatched build artifacts.');
   return { version, commit: run.head_sha, runId: run.id };
@@ -30,11 +30,9 @@ async function publishRelease({ github, context, core }, io = {}) {
   const tag = `v${version}`;
   const root = path.resolve(io.root ?? 'artifacts/release');
   const names = [
-    ...['ChatGPTWebSdk', 'ChatGPTWebSdk.Browser', 'ChatGPTWebSdk.OpenAI', 'ChatGPTWebSdk.Native'].map(n => `${n}.${version}.nupkg`),
+    ...['ChatGPTWebSdk', 'ChatGPTWebSdk.OpenAI', 'ChatGPTWebSdk.Native'].map(n => `${n}.${version}.nupkg`),
     ...['DLLs', 'Proxy'].map(n => `ChatGPTWebSdk-${n}-${version}.zip`),
-    `chatgpt-web-sdk-auth-chromium-${version}.zip`, `chatgpt-web-sdk-auth-firefox-${version}.zip`, `chatgpt-web-sdk-auth-firefox-${version}.xpi`,
-    `ChatGPTWebSdk-Bundle-win-x64-${version}.zip`,
-    ...['linux-x64', 'osx-x64', 'osx-arm64'].map(n => `ChatGPTWebSdk-Bundle-${n}-${version}.tar.gz`)
+    `chatgpt-web-sdk-auth-chromium-${version}.zip`, `chatgpt-web-sdk-auth-firefox-${version}.zip`, `chatgpt-web-sdk-auth-firefox-${version}.xpi`
   ].sort();
   const entries = await fs.readdir(root);
   if (entries.length !== names.length || entries.some(n => !names.includes(n))) throw new Error('Unexpected release asset set.');

@@ -39,14 +39,14 @@ test('Build is reusable and follows every successful test matrix job', () => {
   const build = read('.github/workflows/build.yml'), tests = read('.github/workflows/tests.yml');
   assert(build.includes('workflow_call:')); assert(!build.includes('workflow_run')); assert(tests.includes('needs: tests')); assert(tests.includes('uses: ./.github/workflows/build.yml'));
   assert(tests.includes("github.event_name != 'pull_request'")); assert(!build.includes('contents: write'));
-  const prepare = build.indexOf('Bundle-Browser.ps1 -Stage Prepare'), verify = build.indexOf('Bundle-Browser.ps1 -Stage Verify'), archive = build.indexOf('Bundle-Browser.ps1 -Stage Archive');
-  assert(prepare > 0 && prepare < verify && verify < archive && archive < build.indexOf('Upload platform browser bundle'));
+  assert(build.includes('name: release-common')); assert(!/playwright|Bundle-Browser/i.test(build));
+  assert(build.indexOf('./build.ps1') < build.indexOf('actions/upload-artifact'));
 });
-test('Native browser bundles require real session reuse and the exact packaged SDK assemblies', () => {
-  const bundle = read('tools/Bundle-Browser.ps1');
-  assert(bundle.includes('browser-reuse-check $taskBrowsers'));
-  assert(bundle.includes('The reuse diagnostic must use the exact packaged SDK assemblies.'));
-  assert(bundle.indexOf('browser-reuse-check $taskBrowsers') < bundle.indexOf('[IO.File]::WriteAllText($taskVerifiedFile'));
+test('Package checks compile the distributed example and real NuGet consumers', () => {
+  const build = read('build.ps1'), verify = read('tools/Test-Distribution.ps1');
+  assert(build.indexOf('Test-Distribution.ps1') > build.indexOf('CreateFromDirectory'));
+  assert(verify.includes('QuickStart')); assert(verify.includes('PackageReference')); assert(verify.includes('Playwright'));
+  assert(!read('ChatGPTWebSdk.sln').includes('ChatGPTWebSdk.Browser'));
 });
 test('All platform tests gate the real official SDK integration before packaging', () => {
   const gate = read('test.ps1');
@@ -66,16 +66,16 @@ test('Daily authenticated probe is limited to the default branch and its credent
   const monitor = read('.github/workflows/monitor.yml'); const publisher = monitor.slice(monitor.indexOf('  report:\n'));
   assert(monitor.includes('cron: "15 7 * * *"')); assert(monitor.includes('github.event.repository.default_branch')); assert(monitor.includes('--smoke-test'));
   assert(monitor.indexOf('./test.ps1') < monitor.indexOf('dotnet publish')); assert(monitor.includes('CHATGPT_WEB_MONITOR_AUTH'));
-  assert(monitor.includes('xvfb-run -a')); assert(monitor.includes('--smoke-test --visible'));
+  assert(!/xvfb-run|--hybrid|playwright/i.test(monitor));
   assert(!publisher.includes('CHATGPT_WEB_AUTH')); assert(!publisher.includes('actions/checkout')); assert(publisher.includes('issues: write')); assert(publisher.includes('contents: none'));
 });
 test('Dependabot covers actions and NuGet, and the README delegates references', () => {
   const deps = read('.github/dependabot.yml'); assert(deps.includes('package-ecosystem: github-actions')); assert(deps.includes('package-ecosystem: nuget'));
   assert(!read('README.md').includes('## Sources')); assert(read('README.md').includes('docs/REFERENCES.md')); assert(read('SECURITY.md').includes('private vulnerability'));
 });
-test('The example defaults to HTTP Sentinel while the daily UI monitor explicitly selects Hybrid', () => {
-  assert(read('examples/QuickStart/SmokeCheck.cs').includes('bool apiOnly = true'));
-  assert(read('examples/QuickStart/Program.cs').includes('apiOnly: !args.Contains("--hybrid")'));
-  assert(read('.github/workflows/monitor.yml').includes('--smoke-test --visible --hybrid'));
-  assert(read('test.ps1').includes('passed -lt 1639'));
+test('The monitor uses the browser-free example and public HTTP baseline', () => {
+  assert(read('examples/QuickStart/SmokeCheck.cs').includes('Mode = ChatGPTWebMode.ApiOnly'));
+  assert(read('.github/workflows/monitor.yml').includes('--smoke-test --report'));
+  assert.equal(JSON.parse(read('tools/monitor/baseline.json')).uiSource, 'public');
+  assert(read('test.ps1').includes('passed -lt 1702'));
 });

@@ -37,21 +37,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SDK publication failed.' }
           dotnet build examples/QuickStart -c Release -p:ChatGPTWebBundleDirectory=$PWD/artifacts/monitor-sdk --nologo
           if ($LASTEXITCODE -ne 0) { throw 'Example build failed.' }
-      - name: Prepare Chromium for a virtual-display Sentinel handshake
-        shell: bash
-        run: |
-          node artifacts/monitor-sdk/.playwright/package/cli.js install --with-deps chromium --no-shell
-          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            browser_pattern="$HOME/.cache/ms-playwright/**/chrome"
-            sudo tee /etc/apparmor.d/chatgpt-web-sdk-monitor >/dev/null <<EOF
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile chatgpt-web-sdk-monitor "$browser_pattern" flags=(unconfined) {
-            userns,
-          }
-          EOF
-            sudo apparmor_parser -r /etc/apparmor.d/chatgpt-web-sdk-monitor
-          fi
       - name: Run two-turn and SSE checks through the example
         env:
           CHATGPT_WEB_AUTH: ${{ secrets.CHATGPT_WEB_MONITOR_AUTH }}
@@ -59,7 +44,7 @@ jobs:
         run: |
           mkdir -p artifacts/monitor
           set +e
-          xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" dotnet examples/QuickStart/bin/Release/net8.0/QuickStart.dll --smoke-test --visible --hybrid --report artifacts/monitor/smoke.json
+          dotnet examples/QuickStart/bin/Release/net8.0/QuickStart.dll --smoke-test --report artifacts/monitor/smoke.json
           probe_status=$?
           set -e
           if [ "$probe_status" -ne 0 ]; then
