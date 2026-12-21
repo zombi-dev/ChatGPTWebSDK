@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
+    <NuGetAuditMode>all</NuGetAuditMode>
     <Authors>zombi.dev</Authors>
     <PackageProjectUrl>https://github.com/zombi-dev/ChatGPTWebSDK</PackageProjectUrl>
     <PackageTags>openai;chatgpt;codex;dots;mcp;streaming;csharp</PackageTags>
