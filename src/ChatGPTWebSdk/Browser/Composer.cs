@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 using ChatGPTWebSdk.Protocol;
 
 namespace ChatGPTWebSdk.Browser;
@@ -193,7 +194,41 @@ internal sealed partial class BrowserWorkspace
     internal async IAsyncEnumerable<ServerSentEvent> RunAsync(BrowserTurn turn, [EnumeratorCancellation] CancellationToken ct)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct, _closing.Token);
-        ct = lifetime.Token;
+        // A caller can pause at any yield. Keep the page lease with a cancellable producer so that
+        // disposing the session never waits for the caller to request another item.
+        var queue = Channel.CreateBounded<ServerSentEvent>(new BoundedChannelOptions(1)
+        {
+            SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.Wait
+        });
+        var producer = ProduceAsync(queue.Writer, turn, lifetime.Token);
+        try
+        {
+            await foreach (var item in queue.Reader.ReadAllAsync(lifetime.Token).ConfigureAwait(false))
+            {
+                lifetime.Token.ThrowIfCancellationRequested();
+                yield return item;
+            }
+        }
+        finally
+        {
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            await producer.ConfigureAwait(false);
+        }
+    }
+
+    private async Task ProduceAsync(ChannelWriter<ServerSentEvent> writer, BrowserTurn turn, CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var item in ReadPageAsync(turn, ct).ConfigureAwait(false))
+                await writer.WriteAsync(item, ct).ConfigureAwait(false);
+            writer.TryComplete();
+        }
+        catch (Exception e) { writer.TryComplete(e); }
+    }
+
+    private async IAsyncEnumerable<ServerSentEvent> ReadPageAsync(BrowserTurn turn, [EnumeratorCancellation] CancellationToken ct)
+    {
         await EnterAsync(turn.Account, ct).ConfigureAwait(false);
         bool complete = false;
         try

@@ -133,6 +133,18 @@ public sealed class BrowserIntegrationTests
     }
 
     [BrowserFact]
+    public async Task DisposingSessionWhileReaderIsPausedReleasesTheBrowser()
+    {
+        await using var server = await StartSiteAsync(Page);
+        using var native = new HttpClient(new NoNativeRequests());
+        await using var session = Create(server, native);
+        await using var reader = session.Chat().StreamAsync("slow").GetAsyncEnumerator();
+        Assert.True(await reader.MoveNextAsync());
+        await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.MoveNextAsync().AsTask());
+    }
+
+    [BrowserFact]
     public async Task FailureAfterSubmissionDoesNotExposePageOrAllowResubmission()
     {
         await using var server = await StartSiteAsync(Page);
