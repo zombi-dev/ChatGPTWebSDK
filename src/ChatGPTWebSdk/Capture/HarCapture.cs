@@ -14,6 +14,8 @@ public sealed record CaptureReport(IReadOnlyList<CaptureEntry> Entries, bool Has
     public bool HasFiles { get; init; }
     public bool HasTemporaryChats { get; init; }
     public bool HasProjectChats { get; init; }
+    public bool HasMergedChats { get; init; }
+    public bool HasDots { get; init; }
     public bool HasRegeneration { get; init; }
 }
 public sealed class HarImport
@@ -29,10 +31,17 @@ public static class HarCapture
 {
     // Only static, SDK-defined templates may appear in printable reports.
     private static readonly ILookup<int, string[]> ReportRoutes = WebCapturedOperationsClient.Operations
-        .Select(o => o.Path).Concat(["api/auth/session", "backend-api/tbo/{dot_id}",
+        .Select(o => o.Path).Concat(["api/auth/session", "backend-api/tbo", "backend-api/tbo/{dot_id}",
+            "backend-api/tbo/by-thread/{thread_id}", "backend-api/conversation/{conversation_id}/stream_status",
+            "backend-api/conversation/{conversation_id}/messages/{message_id}/edit-revision",
+            "backend-api/wham/usage/plan_limit_history", "backend-api/wham/usage/daily-token-usage-breakdown",
+            "backend-api/files/library/storage/usage",
             "backend-api/messaging/rooms/{room_id}", "backend-api/messaging/rooms/{room_id}/messages"])
         .Distinct(StringComparer.Ordinal).Select(p => p.Split('/')).OrderBy(p => p.Count(s => s.StartsWith('{')))
         .ToLookup(p => p.Length);
+
+    private static readonly string[] ContextHeaders =
+        ["oai-device-id", "oai-language", "accept-language", "OpenAI-Organization", "ChatGPT-Account-Id", "x-oai-mcp-form-version"];
 
     private static string ReportPath(string path)
     {
@@ -48,11 +57,12 @@ public static class HarCapture
 
     public static async Task<HarImport> ImportAsync(Stream stream, CancellationToken ct = default)
     {
-        var har = await JsonNode.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
-        var entries = har?["log"]?["entries"] as JsonArray ?? throw new InvalidDataException("Not a HAR with log.entries.");
+        static JsonElement Field(JsonElement obj, string key) =>
+            obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var field) ? field : default;
+        static string? Text(JsonElement obj, string key) => Field(obj, key) is { ValueKind: JsonValueKind.String } field ? field.GetString() : null;
+        bool merged = false, dots = false;
         string? accessToken = null, cookie = null;
         DateTimeOffset? expiresAt = null;
-        string userAgent = "ChatGPTWebSdk/2.0";
         var contextHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var summaries = new List<CaptureEntry>();
         var profile = new WebEndpointProfile();
@@ -62,46 +72,48 @@ public static class HarCapture
         bool files = false, temporary = false, regeneration = false, projects = false;
         bool first = false, continuation = false, requirements = false, session = false;
         JsonObject defaults = new(), requirementsBody = new();
-        foreach (var entry in entries)
+        await foreach (var entry in HarEntries.ReadAsync(stream, ct).ConfigureAwait(false))
         {
-            ct.ThrowIfCancellationRequested();
-            var request = entry?["request"];
-            if (!Uri.TryCreate(request?["url"]?.GetValue<string>(), UriKind.Absolute, out var uri) ||
-                uri.Scheme != "https" || uri.Host is not ("chatgpt.com" or "chat.openai.com") || !uri.IsDefaultPort) continue;
+            var request = Field(entry, "request");
+            if (!Uri.TryCreate(Text(request, "url"), UriKind.Absolute, out var uri) ||
+                uri.Scheme != "https" || uri.Host is not ("chatgpt.com" or "chat.openai.com") || !uri.IsDefaultPort || uri.UserInfo.Length != 0) continue;
             var path = uri.AbsolutePath;
             if (!(path.StartsWith("/backend-api/", StringComparison.Ordinal) || path == "/api/auth/session")) continue;
+            dots |= path == "/backend-api/tbo" || path.StartsWith("/backend-api/tbo/", StringComparison.Ordinal);
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (request?["headers"] is JsonArray headerArray)
-                foreach (var header in headerArray)
-                    if (header?["name"]?.GetValue<string>() is { } name && header["value"]?.GetValue<string>() is { } value) headers[name] = value;
+            if (Field(request, "headers") is { ValueKind: JsonValueKind.Array } headerArray)
+                foreach (var header in headerArray.EnumerateArray())
+                    if (Text(header, "name") is { } name && Text(header, "value") is { } value && !value.Any(char.IsControl))
+                        headers[name] = value;
             if (headers.TryGetValue("Authorization", out var auth) && auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) accessToken = auth[7..];
+            var cookies = Field(request, "cookies");
+            bool hasCookies = cookies.ValueKind == JsonValueKind.Array && cookies.GetArrayLength() > 0;
             if (headers.TryGetValue("Cookie", out var cookieHeader)) cookie = cookieHeader;
-            else if (request?["cookies"] is JsonArray cookies && cookies.Count > 0)
-                cookie = string.Join("; ", cookies.Select(c => c!["name"]!.GetValue<string>() + "=" + c["value"]!.GetValue<string>()));
-            if (headers.TryGetValue("User-Agent", out var agent)) userAgent = agent;
-            foreach (var pair in headers)
-                if ((pair.Key.StartsWith("oai-", StringComparison.OrdinalIgnoreCase) || pair.Key.StartsWith("sec-ch-ua", StringComparison.OrdinalIgnoreCase) ||
-                     pair.Key.Equals("accept-language", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("OpenAI-Organization", StringComparison.OrdinalIgnoreCase) ||
-                     pair.Key.Equals("ChatGPT-Account-Id", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("x-oai-mcp-form-version", StringComparison.OrdinalIgnoreCase)) &&
-                    !pair.Key.Contains("Sentinel", StringComparison.OrdinalIgnoreCase) && !pair.Key.Equals("OAI-Echo-Logs", StringComparison.OrdinalIgnoreCase)) contextHeaders[pair.Key] = pair.Value;
-            var response = entry?["response"];
-            var content = response?["content"];
-            var responseText = content?["text"]?.GetValue<string>();
-            var hasResponse = !string.IsNullOrEmpty(responseText);
-            if (path != "/api/auth/session" && !path.Contains("/chat-requirements", StringComparison.Ordinal)) responseText = null;
-            if (content?["encoding"]?.GetValue<string>() == "base64" && responseText is not null)
+            else if (hasCookies)
+                cookie = string.Join("; ", cookies.EnumerateArray()
+                    .Where(c => Text(c, "name") is { } name && !name.Any(char.IsControl) && Text(c, "value") is { } value && !value.Any(char.IsControl))
+                    .Select(c => Text(c, "name") + "=" + Text(c, "value")));
+            foreach (var key in ContextHeaders)
+                if (headers.TryGetValue(key, out var value)) contextHeaders[key] = value;
+            var response = Field(entry, "response");
+            var content = Field(response, "content");
+            var responseBody = Field(content, "text");
+            bool hasResponse = responseBody.ValueKind == JsonValueKind.String && !responseBody.ValueEquals(""u8);
+            var responseText = path == "/api/auth/session" || path.Contains("/chat-requirements", StringComparison.Ordinal)
+                ? Text(content, "text") : null;
+            if (Text(content, "encoding") == "base64" && responseText is not null)
             {
                 try { responseText = Encoding.UTF8.GetString(Convert.FromBase64String(responseText)); }
                 catch (FormatException) { responseText = null; }
             }
-            var method = request?["method"]?.GetValue<string>() ?? "";
-            var mime = content?["mimeType"]?.GetValue<string>()?.Split(';', 2)[0].Trim().ToLowerInvariant();
+            var method = Text(request, "method") ?? "";
+            var mime = Text(content, "mimeType")?.Split(';', 2)[0].Trim().ToLowerInvariant();
             summaries.Add(new(method is "GET" or "POST" or "PUT" or "DELETE" or "PATCH" or "HEAD" or "OPTIONS" ? method : "OTHER",
-                ReportPath(path), response?["status"]?.GetValue<int>() ?? 0,
+                ReportPath(path), Field(response, "status") is { ValueKind: JsonValueKind.Number } status && status.TryGetInt32(out int code) ? code : 0,
                 mime is "application/json" or "application/octet-stream" or "text/event-stream" or "application/x-ndjson" or "text/plain" or "text/html" ? mime : null,
-                headers.ContainsKey("Authorization"), headers.ContainsKey("Cookie") || request?["cookies"] is JsonArray { Count: > 0 }, hasResponse));
+                headers.ContainsKey("Authorization"), headers.ContainsKey("Cookie") || hasCookies, hasResponse));
             JsonObject? body = null;
-            if (method == "POST" && path.EndsWith("/conversation", StringComparison.Ordinal) && request?["postData"]?["text"]?.GetValue<string>() is { } text)
+            if (method == "POST" && (path is "/backend-api/conversation" or "/backend-api/f/conversation") && Text(Field(request, "postData"), "text") is { } text)
             {
                 try { body = JsonNode.Parse(text) as JsonObject; } catch (JsonException) { }
             }
@@ -119,11 +131,11 @@ public static class HarCapture
                     catch (JsonException) { }
                 }
             }
-            if (path.EndsWith("/models", StringComparison.Ordinal) && method == "GET") modelsPath = path.TrimStart('/');
-            if (path.StartsWith("/backend-api/accounts/check", StringComparison.Ordinal)) accountsPath = path.TrimStart('/');
+            if (path == "/backend-api/models" && method == "GET") modelsPath = path.TrimStart('/');
+            if (path is "/backend-api/accounts/check" or "/backend-api/accounts/check/v4-2023-04-27") accountsPath = path.TrimStart('/');
             if (path == "/backend-api/f/conversation/prepare") conversationPrepare = path.TrimStart('/');
-            if (path.EndsWith("/chat-requirements/prepare", StringComparison.Ordinal)) { requirements = true; requirementsPrepare = path.TrimStart('/'); }
-            if (path.EndsWith("/chat-requirements/finalize", StringComparison.Ordinal)) requirementsFinalize = path.TrimStart('/');
+            if (path == "/backend-api/sentinel/chat-requirements/prepare") { requirements = true; requirementsPrepare = path.TrimStart('/'); }
+            if (path == "/backend-api/sentinel/chat-requirements/finalize") requirementsFinalize = path.TrimStart('/');
             if (path.Contains("/chat-requirements", StringComparison.Ordinal) && responseText is not null)
             {
                 try
@@ -135,16 +147,17 @@ public static class HarCapture
                 catch (JsonException) { }
             }
             files |= path == "/backend-api/files" && method == "POST";
-            if (path.EndsWith("/chat-requirements", StringComparison.Ordinal))
+            if (path == "/backend-api/sentinel/chat-requirements")
             {
                 requirements = true; requirementsPath = path.TrimStart('/');
                 // 'p' and browser proofs can be transient. Require a provider for each request.
                 requirementsBody = new();
             }
-            if (path.EndsWith("/conversation", StringComparison.Ordinal) && method == "POST" && body is not null)
+            if ((path is "/backend-api/conversation" or "/backend-api/f/conversation") && method == "POST" && body is not null)
             {
                 turnPath = path.TrimStart('/');
                 if (body["conversation_id"] is null) first = true; else continuation = true;
+                merged |= body.Number<bool>("is_merged_picker") == true;
                 temporary |= body["history_and_training_disabled"]?.GetValue<bool>() == true;
                 projects |= body["gizmo_id"]?.GetValue<string>()?.StartsWith("g-p-", StringComparison.Ordinal) == true;
                 regeneration |= body["action"]?.GetValue<string>() == "variant";
@@ -157,10 +170,10 @@ public static class HarCapture
             expiresAt = tokenExpiry;
         return new()
         {
-            Credentials = new() { AccessToken = accessToken, CookieHeader = cookie, ExpiresAt = expiresAt, UserAgent = userAgent, Headers = contextHeaders },
+            Credentials = new() { AccessToken = accessToken, CookieHeader = cookie, ExpiresAt = expiresAt, Headers = contextHeaders },
             Endpoints = new() { Session = sessionPath, Conversation = turnPath, Requirements = requirementsPath, Models = modelsPath, Accounts = accountsPath, ConversationDefaults = defaults, RequirementsBody = requirementsBody,
                 RequirementsPrepare = requirementsPrepare, RequirementsFinalize = requirementsFinalize, ConversationPrepare = conversationPrepare },
-            Report = new(summaries, first, continuation, requirements, session) { RequiredChallenges = challenges.Order().ToArray(), HasConversationPrepare = conversationPrepare is not null, HasFiles = files, HasTemporaryChats = temporary, HasProjectChats = projects, HasRegeneration = regeneration }
+            Report = new(summaries, first, continuation, requirements, session) { RequiredChallenges = challenges.Order().ToArray(), HasConversationPrepare = conversationPrepare is not null, HasFiles = files, HasTemporaryChats = temporary, HasProjectChats = projects, HasRegeneration = regeneration, HasDots = dots, HasMergedChats = merged }
         };
     }
 
