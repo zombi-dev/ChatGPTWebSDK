@@ -1,0 +1,38 @@
+# ChatGPT Web SDK for C# 2.0
+
+Build a chat client on .NET 8 or later. Choose an explicit backend. The SDK never starts a browser or switches accounts to recover from an error.
+
+| Package | Choose it when |
+| --- | --- |
+| `ChatGPTWebSdk` | You want the standalone C# clients for ChatGPT, Dots, the OpenAI API, Codex or MCP. |
+| `ChatGPTWebSdk.Native` | Your application already references OpenAI 2.14.0 and needs additional backends. |
+| `ChatGPTWebSdk.OpenAI` | You need the replacement `OpenAI.dll` with compatible client constructors. |
+
+Reference only one OpenAI integration. Both depend on the core package. Keep the core and the integration on the same version.
+
+## First request
+
+Set `OPENAI_API_KEY` and `OPENAI_MODEL` through your application's secret manager and configuration. This example uses the paid platform API.
+
+```csharp
+using ChatGPTWebSdk.OpenAI;
+
+using var api = new ApiSession(Environment.GetEnvironmentVariable("OPENAI_API_KEY")!);
+var turn = new ApiTurn(Environment.GetEnvironmentVariable("OPENAI_MODEL")!, "Hello");
+await foreach (var change in api.StreamAsync(turn))
+{
+    if (change.Kind == ResponseEventKind.Text) Console.Write(change.Delta);
+    if (change.IsTerminal && change.Kind != ResponseEventKind.Completed)
+        throw new InvalidOperationException($"Response ended with {change.Kind}.");
+}
+```
+
+## Other backends
+
+- `WebSession.Connect(export, userId)` uses an authorized ChatGPT session. Call `GetModelsAsync` before selecting a model. ChatGPT web routes are unofficial and can require additional verification. The SDK reports those requirements.
+- `web.Dots.OpenAsync(link)` opens a verified room. Check `HasSendAuthorization` before attempting a message. History, live notifications, recent changes and tool calls have separate APIs.
+- `await CodexClient.StartAsync()` uses the installed Codex CLI and its existing sign-in. Goal controls and some usage reports depend on the installed app-server version.
+
+Store all credentials outside source control. Never log private events or raw responses. This community project is independent of OpenAI.
+
+[Examples and migration](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/MIGRATION.md) · [Backend guide](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/GUIDE.md) · [Security](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/SECURITY.md)

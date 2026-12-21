@@ -16,7 +16,7 @@
     <Compile Include="../ChatGPTWebSdk.OpenAI/ChatGPTWeb.cs" Link="ChatGPTWeb.cs" />
     <Compile Include="../ChatGPTWebSdk.OpenAI/ChatGPTCodex.cs" Link="ChatGPTCodex.cs" />
     <Compile Include="../ChatGPTWebSdk.OpenAI/ChatGPTOfficial.cs" Link="ChatGPTOfficial.cs" />
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../docs/PACKAGE.md" Pack="true" PackagePath="/README.md" />
     <None Include="../../docs/NATIVE_SDK.md" Pack="true" PackagePath="docs/" />
   </ItemGroup>
 </Project>
