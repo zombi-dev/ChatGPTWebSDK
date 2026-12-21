@@ -6,6 +6,9 @@ The planned 1.8.0 and 1.9.0 updates were combined into this major release. Neith
 
 ### Added
 
+- Rewritten visible BrowserOnly and Hybrid sessions using local ChromeDriver. APIOnly stays the default. The SDK tracks browser progress and actual message IDs and handles cancellation without retrying uncertain writes.
+- Hybrid can verify a user-submitted turn against private history. Native verification diagnostics identify the stage and requested checks without exposing challenge data.
+
 - `WebSession` and owner-scoped `WebConversation` clients with validated chat IDs, share and Dot links, branch refresh, temporary and project contexts, file uploads and downloads.
 - A merged model picker, typed project and chat pages, edit revisions, stream status, star controls and safe recovery when the web service hands off an SSE turn.
 - Dot profiles and room settings, message history, revisions and deletions, activity, option pickers, file metadata, explicit read receipts and authorized sends with reconciliation.
@@ -21,7 +24,7 @@ The planned 1.8.0 and 1.9.0 updates were combined into this major release. Neith
 
 ### Removed
 
-- Browser runtime, browser-based modes, Playwright, browser bundles, legacy HTTP driver selection and local verification solvers. Applications must handle service challenges explicitly.
+- The 1.x Playwright implementation, browser bundles, legacy HTTP driver selection, interception of verification headers and local verification solvers. Applications must handle service challenges explicitly.
 
 See the [migration guide](docs/MIGRATION.md), [release notes](docs/RELEASE_NOTES.md), [capture coverage](docs/HAR_COVERAGE.md) and [verification record](docs/VERIFICATION.md).
 

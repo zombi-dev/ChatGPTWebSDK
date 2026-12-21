@@ -4,6 +4,12 @@
 
 Build ChatGPT, Dot, Codex and OpenAI clients in C# without shipping a browser. Choose an explicit backend and keep each user’s conversation state separate. Start with the [migration guide](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/MIGRATION.md) and [examples](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/GUIDE.md).
 
+## Execution modes
+
+- `ApiOnly` is the default. `Hybrid` can move a turn to a visible browser when verification is required before submission. `BrowserOnly` uses a new WebDriver client with ordinary interactive sign-in and progress events. Both OpenAI integrations and the proxy use the same mode names.
+- [Browser setup](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/BROWSER.md) covers optional local prerequisites, temporary chats, visible model controls, attachment input and explicit read-back of user-submitted turns. The SDK preserves pending state if a submission may have happened.
+- Live tests confirmed Codex generation and a user-submitted ChatGPT reply read through Hybrid. The web service required verification during native generation and blocked the automated browser on temporary chat navigation. Automated ChatGPT web generation remains unverified.
+
 ## Conversations and Dots
 
 - Open ChatGPT links and IDs, read shared snapshots and discover projects. Use the merged picker to select an available model, reasoning effort and service tier. Inspect recent messages without replacing the saved branch.
@@ -18,6 +24,6 @@ Build ChatGPT, Dot, Codex and OpenAI clients in C# without shipping a browser. C
 
 ## Breaking changes and checks
 
-Browser modes, browser bundles and local challenge solving have been removed. A protected web operation may still require additional authorization. ChatGPT web and Dot endpoints are unofficial. [Verification](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md) distinguishes authorized reads, offline replay and features awaiting live testing.
+The old Playwright package, browser bundles and local challenge solving have been removed. Interactive modes use a locally installed matching browser and driver. A protected web operation may still require additional authorization. ChatGPT web and Dot endpoints are unofficial. [Verification](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md) distinguishes authorized reads, offline replay and features awaiting live testing.
 
 Download the core NuGet package and at most one integration, or use the DLL archive with QuickStart. The proxy, Chromium and Firefox packages are separate. Verify downloads using `SHA256SUMS.txt`. The Firefox XPI is unsigned.
