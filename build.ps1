@@ -31,7 +31,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'SDK DLL publication failed.' }
     New-Item -ItemType Directory -Path "$taskStage/sdk/QuickStart" -Force | Out-Null
     Copy-Item -Path examples/QuickStart/*.cs, examples/QuickStart/*.csproj -Destination "$taskStage/sdk/QuickStart"
-    Copy-Item -LiteralPath docs/MIGRATION.md -Destination "$taskStage/sdk/MIGRATION.md"
+    foreach ($guide in @('MIGRATION','GUIDE','AUTHENTICATION','HAR_GUIDE','NATIVE_SDK','VERIFICATION')) {
+        Copy-Item -LiteralPath "docs/$guide.md" -Destination "$taskStage/sdk/$guide.md"
+    }
     Copy-Item -LiteralPath docs/PACKAGE.md -Destination $taskStage/sdk/README.md
     Copy-Item -LiteralPath LICENSE -Destination $taskStage/sdk/LICENSE
     Copy-Item -LiteralPath third_party/openai-dotnet/LICENSE -Destination $taskStage/sdk/LICENSE.openai-dotnet
