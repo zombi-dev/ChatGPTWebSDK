@@ -16,6 +16,12 @@ foreach ($line in $sums) {
         if (!$paths.Count -or ($paths -match '(?i)(Playwright|ChatGPTWebSdk\.Browser|\.har$|\.sessions/|\.local/|authentication\.txt|\.env$|(^|/)\.\./)')) {
             throw "Invalid archive content in $name."
         }
+        if ($name -eq "ChatGPTWebSdk.$Version.nupkg" -and $paths -notcontains 'docs/BROWSER.md') {
+            throw 'The core package is missing the browser guide.'
+        }
+        if ($name -in @("ChatGPTWebSdk-DLLs-$Version.zip", "ChatGPTWebSdk-Proxy-$Version.zip") -and $paths -notcontains 'BROWSER.md') {
+            throw 'An executable distribution is missing the browser guide.'
+        }
         if ($name.EndsWith('.nupkg') -and ($paths -notcontains 'README.md' -or !($paths -match '^lib/net8\.0/.*\.dll$'))) {
             throw "Incomplete NuGet package $name."
         }
@@ -55,6 +61,12 @@ foreach ($package in @('ChatGPTWebSdk','ChatGPTWebSdk.Native','ChatGPTWebSdk.Ope
     }
     @"
 $client
+if (new ChatGPTWebSdk.Web.WebClientOptions().Mode != ChatGPTWebSdk.Web.WebExecutionMode.ApiOnly)
+    throw new Exception("Unexpected default mode.");
+await using var interactive = ChatGPTWebSdk.Conversations.WebSession.Interactive(
+    new ChatGPTWebSdk.Browser.BrowserOptions { DriverPath = "must-not-be-started" });
+if (interactive.Mode != ChatGPTWebSdk.Web.WebExecutionMode.BrowserOnly)
+    throw new Exception("Unexpected interactive mode.");
 var code = ChatGPTWebSdk.Conversations.ChatCode.Parse("https://chatgpt.com/share/example");
 if (code.Kind != ChatGPTWebSdk.Conversations.ChatKind.Share) throw new Exception("Unexpected code.");
 "@ | Set-Content -LiteralPath "$path/Program.cs"
