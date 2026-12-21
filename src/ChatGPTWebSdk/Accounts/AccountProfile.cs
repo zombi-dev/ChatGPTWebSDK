@@ -16,22 +16,27 @@ public sealed record AccountProfile(string? AccountId, AccountPlan Plan, string?
         "free" => AccountPlan.Free, "go" => AccountPlan.Go, "plus" => AccountPlan.Plus,
         "pro" => AccountPlan.Pro, "prolite" => AccountPlan.ProLite, "promax" => AccountPlan.ProMax,
         "team" => AccountPlan.Team, "business" => AccountPlan.Business, "enterprise" => AccountPlan.Enterprise,
-        "edu" => AccountPlan.Education, _ => AccountPlan.Unknown
+        "edu" or "eduplus" or "edupro" => AccountPlan.Education,
+        "selfservebusinessprolite" or "selfservebusinessusagebased" => AccountPlan.Business, _ => AccountPlan.Unknown
     };
 
     public static AccountProfile FromWeb(JsonNode response, string? workspaceId = null)
     {
-        var rows = response["accounts"] switch
+        var rows = (response as JsonObject)?["accounts"] switch
         {
             JsonObject map => map.Select(pair => (key: (string?)pair.Key, value: pair.Value)).ToArray(),
             JsonArray array => array.Select(item => (key: (string?)null, value: item)).ToArray(),
             _ => throw JsonFields.Invalid()
         };
-        var target = workspaceId ?? response.Text("default_account_id");
+        // The web service also puts a "default" alias beside the entry keyed by its workspace ID.
+        var target = workspaceId ?? response.Text("default_account_id") ??
+            (rows.Any(row => row.key == "default") ? "default" : null);
         if (target is null && rows.Length != 1)
             throw new SdkException("Select a workspace when account discovery has no unique default.", "workspace_required");
-        var matches = rows.Where(row => target is null || row.key == target || row.value.Text("id") == target ||
-            row.value?["account"].Text("account_id") == target).ToArray();
+        var matches = rows.Where(row => target is null || row.key == target).ToArray();
+        if (matches.Length == 0)
+            matches = rows.Where(row => row.value.Text("id") == target || row.value.Text("account_id") == target ||
+                (row.value as JsonObject)?["account"].Text("account_id") == target).ToArray();
         if (matches.Length != 1 || matches[0].value is not JsonObject selected)
             throw new SdkException("The selected workspace is unavailable or ambiguous.", "workspace_unavailable");
         var account = selected["account"] as JsonObject ?? selected;

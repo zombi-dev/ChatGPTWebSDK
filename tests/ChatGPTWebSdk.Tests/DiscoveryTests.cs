@@ -31,6 +31,18 @@ public sealed class DiscoveryTests
         Assert.DoesNotContain("workspace", profile.ToString());
     }
 
+    [Theory, InlineData(null), InlineData("workspace"), InlineData("default")]
+    public void WebDefaultAliasDoesNotMakeOneWorkspaceAmbiguous(string? target)
+    {
+        var data = JsonFields.Parse("""
+        {"accounts":{"default":{"account":{"account_id":"workspace","plan_type":"plus"}},
+         "workspace":{"account":{"account_id":"workspace","plan_type":"plus"}}},"account_ordering":["workspace"]}
+        """);
+        var profile = AccountProfile.FromWeb(data, target);
+        Assert.Equal(AccountPlan.Plus, profile.Plan);
+        Assert.Equal("workspace", profile.AccountId);
+    }
+
     [Fact]
     public void WorkspaceSelectionNeverMergesBenefits()
     {
