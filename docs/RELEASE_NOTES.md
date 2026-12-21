@@ -1,24 +1,23 @@
-# v1.7.1
+> **Version note** — The planned 1.8.0 and 1.9.0 updates were never publicly released. Their work is included in 2.0.0.
 
-Document and ZIP attachments now work through the ChatGPT web backend using the original C# SDK file types. Keep the browser-free `ApiOnly` default introduced in v1.7.0; this update extends the shared file adapter used by the drop-in SDK, native SDK and proxy.
+# v2.0.0
 
-## Files and compatibility
+Build ChatGPT, Dot, Codex and OpenAI clients in C# without shipping a browser. Choose an explicit backend and keep each user’s conversation state separate. Start with the [migration guide](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/MIGRATION.md) and [examples](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/GUIDE.md).
 
-- Support Chat Completions `file` parts and Responses `input_file` parts with inline base64/data URIs or an uploaded file ID. Preserve the original client signatures and OpenAI compatibility assembly version **2.14.0.0**.
-- Upload documents as `my_files`, ZIP archives as `ace_upload` and images as `multimodal`. Use the same category and resolved MIME type for creation, signed storage upload and processing.
-- Infer MIME types from common document, spreadsheet, code, image and archive extensions, including uppercase filenames. Explicit MIME types take precedence; JPEGs retain `image/jpeg`.
-- Represent documents as metadata attachments with text, rather than synthetic image pointers or zero image dimensions. Mixed image/document messages keep the existing image pointer format alongside file metadata.
+## Conversations and Dots
 
-## Validation and state
+- Open ChatGPT links and IDs, read shared snapshots and discover projects. Use the merged picker to select an available model, reasoning effort and service tier. Inspect recent messages without replacing the saved branch.
+- Recover a handed-off reply from matching remote history. The SDK checks the pending turn before accepting a final message and never resubmits an uncertain request.
+- Discover Dots, verify room membership, read messages and attachments, watch revisions and receive activity events. Sends require separate per-message authorization.
 
-- Validate every content part and file reference within a message before starting uploads. Reject malformed base64, conflicting sources, invalid MIME values, remote file URLs and unsupported rendering-detail overrides explicitly.
-- Retain account/application-user ownership checks, bounded uploads, signed-host credential isolation, cached history attachments and append-only continuation. Collected replies and SSE share the same behavior in ordinary, project and temporary chats.
-- Keep the existing native Sentinel decoder and fresh-proof handling. The reviewed fork adds no newer solver; its external-host authorization and broken image callers were not adopted.
+## Codex, OpenAI and tools
 
-## Verification and downloads
+- Start or resume Codex threads through the installed CLI, manage goals, inspect turns and interrupt work. Use native Codex MCP, application-selected tools or platform remote MCP with explicit approvals.
+- Stream OpenAI Responses over SSE or WebSocket, review function calls, submit results and resume eligible background responses. Choose either the official .NET integration or the replacement assembly.
+- Inspect actual plan and usage reports. Approximate periods are opt-in and unknown limits stay unknown.
 
-- Add **55 core/drop-in cases** and **four native integration cases**. The build gate requires **1,639 core/drop-in**, **26 native**, **168 automation** and **12 extension** checks before packaging.
-- Signed-in live tests uploaded and processed a PDF and an uppercase `.ZIP` archive, then ChatGPT recovered a private synthetic marker from each file through Responses file references. Both test conversations were deleted. The backend rejected direct file deletion with HTTP 404, so no remote file-purge claim is made.
-- Synchronize SDK packages, browser extensions, DLL/proxy archives and browser bundles at **1.7.1**. No new runtime dependency is required.
+## Breaking changes and checks
 
-See the [file examples](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v1.7.1/README.md#documents-and-zip-attachments), [reference review](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v1.7.1/docs/REFERENCES.md) and [verification record](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v1.7.1/docs/VERIFICATION.md). All commits are linked in the collapsed appendix below.
+Browser modes, browser bundles and local challenge solving have been removed. A protected web operation may still require additional authorization. ChatGPT web and Dot endpoints are unofficial. [Verification](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md) distinguishes authorized reads, offline replay and features awaiting live testing.
+
+Download the core NuGet package and at most one integration, or use the DLL archive with QuickStart. The proxy, Chromium and Firefox packages are separate. Verify downloads using `SHA256SUMS.txt`. The Firefox XPI is unsigned.
