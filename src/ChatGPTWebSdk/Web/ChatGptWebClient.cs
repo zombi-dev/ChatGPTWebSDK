@@ -60,9 +60,11 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
     {
         get { lock (_connectionSync) { ObjectDisposedException.ThrowIf(_disposed, this); return _connections ??= new(_defaultMcp); } }
     }
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        lock (_connectionSync) { _disposed = true; return _connections?.DisposeAsync() ?? ValueTask.CompletedTask; }
+        lock (_connectionSync) { if (_disposed) return; _disposed = true; }
+        try { if (_connections != null) await _connections.DisposeAsync().ConfigureAwait(false); }
+        finally { await transport.DisposeAsync().ConfigureAwait(false); }
     }
     private readonly IReadOnlyList<McpServerConfiguration> _initialServers = [];
     public McpConversationOptions? Mcp => _mcp?.Options;
@@ -240,10 +242,15 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         }
         var gizmo = requestedGizmo ?? state.GizmoId;
         if (gizmo is not null) { body["gizmo_id"] = gizmo; body["conversation_mode"] = new JsonObject { ["kind"] = "gizmo_interaction", ["gizmo_id"] = gizmo }; }
-        using var turn = await transport.OpenTurnAsync(scope.AccountId, body, ct).ConfigureAwait(false);
+        if (messages.Count > 1 && messages.Any(m => m.BrowserFile != null)) throw new UnsupportedWebFeatureException("multiple browser inputs");
+        var file = messages.FirstOrDefault()?.BrowserFile;
+        using var turn = await transport.OpenTurnAsync(scope.AccountId, body, file, state.BrowserManaged, ct).ConfigureAwait(false);
+        if (turn.UsesBrowser && request.Action != WebTurnAction.Append)
+            throw new UnsupportedWebFeatureException("browser edits and regenerations");
+        var previousGizmo = state.GizmoId;
         state.GizmoId = gizmo;
         state.RequiresReconciliation = true;
-        state.PendingMessages = messages.ToList();
+        state.PendingMessages = messages.Select(m => m with { BrowserFile = null }).ToList();
         state.PreviousAssistantBeforePendingTurn = request.Action == WebTurnAction.Regenerate ? state.History.LastOrDefault(m => m.Role == "assistant")?.Id : null;
         await lease.SaveAsync(ct).ConfigureAwait(false);
         var decoder = new WebStreamDecoder();
@@ -258,7 +265,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
             {
                 bool hasEvent;
                 try { hasEvent = await events.MoveNextAsync().ConfigureAwait(false); }
-                catch (SdkException ex) when (last is null && ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity or HttpStatusCode.TooManyRequests)
+                catch (SdkException ex) when (!turn.UsesBrowser && last is null && ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity or HttpStatusCode.TooManyRequests)
                 {
                     // A definite HTTP rejection before any SSE data is safe to retry after correcting the request.
                     state.RequiresReconciliation = false;
@@ -270,6 +277,12 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
                 if (!hasEvent) break;
                 var item = events.Current;
                 var update = decoder.Decode(item);
+                if (turn.Browser?.UserMessageId is { } actualId && state.PendingMessages[0].Id != actualId)
+                {
+                    state.PendingMessages[0] = state.PendingMessages[0] with { Id = actualId };
+                    state.BrowserManaged = true;
+                    await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
+                }
                 if (update.ConversationId is not null && update.ConversationId != state.ConversationId)
                 {
                     if (state.ConversationId is not null) throw new SdkException("The backend returned a different conversation ID.", "conversation_mismatch");
@@ -296,7 +309,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
             }
             if (last is null || !decoder.Completed || decoder.MessageId is null || state.ConversationId is null)
                 throw new SdkException("Stream ended without a confirmed conversation and assistant response.", "incomplete_web_response");
-            var input = messages.Select(m => new StoredMessage(m.Id, m.Role, m.Text) { Content = m.Content, Metadata = m.Metadata }).ToArray();
+            var input = state.PendingMessages.Select(m => new StoredMessage(m.Id, m.Role, m.Text) { Content = m.Content, Metadata = m.Metadata }).ToArray();
             var response = new WebResponseRecord(responseId, state.ConversationId, decoder.MessageId,
                 request.Model, last.Text, createdAt, state.LastResponseId, input) { Assets = decoder.Assets };
             if (truncateAt is { } at) state.History.RemoveRange(at, state.History.Count - at);
@@ -323,7 +336,14 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         finally
         {
             // State was saved before send. A disposed, cancelled or failed iterator leaves a durable recovery marker.
-            if (!saved) state.RequiresReconciliation = true;
+            if (!saved && turn.Browser is { MayHaveSubmitted: false })
+            {
+                state.RequiresReconciliation = false;
+                state.PendingMessages.Clear();
+                state.GizmoId = previousGizmo;
+                await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            else if (!saved) state.RequiresReconciliation = true;
         }
     }
 
@@ -402,7 +422,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         catch (SdkException ex) when (state.TemporaryChat == true && ex.StatusCode == HttpStatusCode.NotFound)
         { /* Temporary chats can already be absent from the backend's persistent history resource. Clear only the owned in-memory binding. */ }
         state.ConversationOrigin = null;
-        state.ConversationId = null; state.ParentMessageId = "client-created-root"; state.LastResponseId = null;
+        state.ConversationId = null; state.BrowserManaged = false; state.ParentMessageId = "client-created-root"; state.LastResponseId = null;
         state.History.Clear(); state.Responses.Clear(); state.PendingMessages.Clear(); state.PreviousAssistantBeforePendingTurn = null;
         state.VisibleHistory = null; state.McpExecutions.Clear();
         await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);

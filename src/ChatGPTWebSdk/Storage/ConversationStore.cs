@@ -45,6 +45,7 @@ public sealed class ConversationState
     public string? LastResponseId { get; set; }
     public bool RequiresReconciliation { get; set; }
     public bool? TemporaryChat { get; set; }
+    public bool BrowserManaged { get; set; }
     public string? GizmoId { get; set; }
     public string? ProjectId => GizmoId?.StartsWith("g-p-", StringComparison.Ordinal) == true ? GizmoId : null;
     public string? PendingTurnExchangeId { get; set; }

@@ -20,6 +20,18 @@ public sealed partial class WebSession : IAsyncDisposable
     private int _closed;
     public ChatGptWebClient Client { get { ObjectDisposedException.ThrowIf(_closed != 0, this); return _client; } }
     public DotClient Dots { get; }
+    public WebExecutionMode Mode => Client.Transport.Mode;
+    public Task SignInAsync(CancellationToken ct = default) => Client.Transport.SignInAsync(_owner.AccountId, ct);
+
+    public static WebSession Interactive(Browser.BrowserOptions? browser = null, string userId = "default",
+        IConversationStore? store = null, McpConversationOptions? mcp = null) =>
+        new(new StaticWebCredentialProvider("default", new()), new("default", userId),
+            new() { Mode = WebExecutionMode.BrowserOnly, Browser = browser ?? new(), Endpoints = WebEndpointProfile.Modern }, store, mcp);
+
+    public static WebSession Connect(string authentication, WebExecutionMode mode, Browser.BrowserOptions? browser = null,
+        string userId = "default", IConversationStore? store = null) =>
+        new(new StaticWebCredentialProvider("default", WebAuthentication.Import(authentication)), new("default", userId),
+            new() { Mode = mode, Browser = browser ?? new(), Endpoints = WebEndpointProfile.Modern }, store);
 
     public WebSession(ChatGptWebClient client, ConversationScope owner, DotOptions? dots = null)
     {
@@ -173,6 +185,12 @@ public sealed partial class WebConversation
             _ = await new OpenAiWebAdapter(client).GetOwnedFileAsync(Scope, fileId, ct).ConfigureAwait(false);
         await client.Transport.DownloadFileAsync(Scope.AccountId, fileId, destination, ct).ConfigureAwait(false);
     }
+
+    /// <summary>Use the model currently selected in the visible browser, or the service default in native mode.</summary>
+    public static ModelInfo Automatic { get; } = new("auto", "Automatic", true, [], null, [], null);
+    public Task<WebChatResult> SendAsync(string text, CancellationToken ct = default) => SendAsync(text, Automatic, ct: ct);
+    public IAsyncEnumerable<WebChatEvent> StreamAsync(string text, CancellationToken ct = default) =>
+        StreamAsync(WebInputMessage.User(text), Automatic, ct: ct);
 
     public Task<WebChatResult> SendAsync(WebInputMessage message, ModelInfo model, ReasoningEffort? effort = null,
         McpScopeOptions? tools = null, CancellationToken ct = default) =>

@@ -4,11 +4,34 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using ChatGPTWebSdk.Protocol;
+using ChatGPTWebSdk.Browser;
 
 namespace ChatGPTWebSdk.Web;
 
-public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialProvider credentials, WebClientOptions? options = null)
+public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialProvider credentials, WebClientOptions? options = null) : IAsyncDisposable
 {
+    private readonly BrowserWorkspace? _browser = CreateBrowser(options);
+    public WebExecutionMode Mode => _options.Mode;
+
+    private static BrowserWorkspace? CreateBrowser(WebClientOptions? options)
+    {
+        if (options == null || options.Mode is WebExecutionMode.ApiOnly or WebExecutionMode.ExternalApi) return null;
+        if (options.Mode is not (WebExecutionMode.Hybrid or WebExecutionMode.BrowserOnly))
+            throw new ArgumentOutOfRangeException(nameof(options), "Unknown web execution mode.");
+        ArgumentNullException.ThrowIfNull(options.Browser);
+        options.Browser.Validate(options.BaseUri);
+        return new(options.BaseUri, options.Browser, options.Mode == WebExecutionMode.Hybrid);
+    }
+
+    public Task SignInAsync(string account, CancellationToken ct = default) =>
+        (_browser ?? throw new UnsupportedWebFeatureException("interactive sign-in in native mode")).SignInAsync(account, ct);
+
+    public ValueTask DisposeAsync() => _browser?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    private void RequireNative(string operation)
+    {
+        if (Mode == WebExecutionMode.BrowserOnly) throw new UnsupportedWebFeatureException(operation + " in BrowserOnly mode");
+    }
     private readonly WebClientOptions _options = options ?? new();
     internal (int Reads, TimeSpan Interval) HandoffPolicy { get; } = ValidateHandoff(options);
     private static (int, TimeSpan) ValidateHandoff(WebClientOptions? settings)
@@ -31,6 +54,7 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
 
     private async Task<WebCredentials> GetCredentialsAsync(string account, CancellationToken ct, WebCredentials? source = null)
     {
+        RequireNative("native authentication");
         var value = source ?? await credentials.GetAsync(account, ct).ConfigureAwait(false);
         if (_authorizedCredentials.TryGetValue(account, out var cachedAuth) && cachedAuth.Source == CredentialFingerprint(value) && (cachedAuth.Credentials.ExpiresAt is null || cachedAuth.Credentials.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))) return cachedAuth.Credentials;
         if (!string.IsNullOrWhiteSpace(value.AccessToken) && (value.ExpiresAt is null || value.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))) return value;
@@ -98,6 +122,8 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
 
     public async Task<JsonNode> SendJsonAsync(string account, HttpMethod method, string relativePath, JsonNode? body = null, CancellationToken ct = default)
     {
+        if (Mode == WebExecutionMode.BrowserOnly)
+            return await _browser!.ReadJsonAsync(account, method, relativePath, body, ct).ConfigureAwait(false);
         var value = await GetCredentialsAsync(account, ct).ConfigureAwait(false);
         using var response = await DispatchAsync(value, method, relativePath, body, true, ct).ConfigureAwait(false);
         return await HttpProtocol.ReadJsonAsync(response, ct).ConfigureAwait(false);
@@ -159,9 +185,31 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
         return body;
     }
 
-    public async Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, CancellationToken ct = default)
+    public Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, CancellationToken ct = default) =>
+        OpenTurnAsync(account, body, null, false, ct);
+
+    internal async Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, string? localFile, bool browserThread, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         body["model"] = ModelPolicy.Resolve(body["model"]?.GetValue<string>() ?? "");
+        if (Mode == WebExecutionMode.BrowserOnly || browserThread || localFile != null)
+            return OpenBrowserTurn(account, body, localFile);
+        try { return await OpenNativeTurnAsync(account, body, ct).ConfigureAwait(false); }
+        catch (WebChallengeException e) when (Mode == WebExecutionMode.Hybrid && e.Stage == WebChallengeStage.Requirements)
+        {
+            // No conversation request was dispatched. The website owns the entire turn from here.
+            return OpenBrowserTurn(account, body, null);
+        }
+    }
+
+    private WebTurnStream OpenBrowserTurn(string account, JsonObject body, string? file)
+    {
+        if (_browser == null) throw new UnsupportedWebFeatureException("browser-bound chat or local attachment in native mode");
+        return new(new BrowserTurn(_browser, account, body, file, _options.MaxEventCharacters));
+    }
+
+    private async Task<WebTurnStream> OpenNativeTurnAsync(string account, JsonObject body, CancellationToken ct)
+    {
         var source = await credentials.GetAsync(account, ct).ConfigureAwait(false);
         var value = await GetCredentialsAsync(account, ct, source).ConfigureAwait(false);
         JsonNode? requirements = null;
@@ -258,18 +306,32 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
     }
 }
 
-public sealed class WebTurnStream(HttpClient http, HttpRequestMessage request, int maxEventCharacters) : IDisposable
+public sealed class WebTurnStream : IDisposable
 {
+    private readonly HttpClient? _http;
+    private readonly HttpRequestMessage? _request;
+    private readonly int _maxEventCharacters;
+    internal BrowserTurn? Browser { get; }
+    public bool UsesBrowser => Browser != null;
+    internal WebTurnStream(BrowserTurn turn) => Browser = turn;
+    public WebTurnStream(HttpClient http, HttpRequestMessage request, int maxEventCharacters) =>
+        (_http, _request, _maxEventCharacters) = (http, request, maxEventCharacters);
+
     public async IAsyncEnumerable<ServerSentEvent> ReadAsync([EnumeratorCancellation] CancellationToken ct = default)
     {
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        if (Browser != null)
+        {
+            await foreach (var item in Browser.ReadAsync(ct).ConfigureAwait(false)) yield return item;
+            yield break;
+        }
+        using var response = await _http!.SendAsync(_request!, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         await HttpProtocol.EnsureSuccessAsync(response, ct).ConfigureAwait(false);
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
             throw new SdkException("Conversation endpoint did not return SSE. Capture the current web transport.", "unexpected_content_type");
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await foreach (var item in ServerSentEvents.ReadAsync(stream, maxEventCharacters, ct).ConfigureAwait(false)) yield return item;
+        await foreach (var item in ServerSentEvents.ReadAsync(stream, _maxEventCharacters, ct).ConfigureAwait(false)) yield return item;
     }
-    public void Dispose() => request.Dispose();
+    public void Dispose() => _request?.Dispose();
 }
 
 public sealed record WebInputMessage(string Id, string Role, string Text)
@@ -277,5 +339,14 @@ public sealed record WebInputMessage(string Id, string Role, string Text)
     public override string ToString() => "WebInputMessage";
     public JsonObject? Content { get; init; }
     public JsonObject? Metadata { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? BrowserFile { get; init; }
+    /// <summary>Choose a local file for the visible browser's file picker. Never serialized or accepted from proxy input.</summary>
+    public static WebInputMessage WithBrowserFile(string text, string path)
+    {
+        string full = Path.GetFullPath(path);
+        if (!File.Exists(full) || full.Any(char.IsControl)) throw new ArgumentException("Choose an existing local file.", nameof(path));
+        return User(text) with { BrowserFile = full };
+    }
     public static WebInputMessage User(string text) => new(Guid.NewGuid().ToString(), "user", text);
 }

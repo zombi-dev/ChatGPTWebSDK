@@ -22,6 +22,7 @@ public sealed partial class ChatGptWebTransport
 {
     public async Task<WebUploadedFile> UploadFileAsync(string account, Stream content, WebFileUploadOptions options, CancellationToken ct = default)
     {
+        RequireNative("standalone uploads (use WebInputMessage.WithBrowserFile for a browser turn)");
         if (string.IsNullOrWhiteSpace(options.FileName) || options.FileName.Any(char.IsControl) || options.MaxBytes <= 0) throw new ArgumentException("Invalid upload options.");
         var mime = WebFileTypes.ResolveMimeType(options.FileName, options.MimeType);
         var useCase = WebFileTypes.UploadUseCase(mime);
@@ -94,6 +95,7 @@ public sealed partial class ChatGptWebTransport
     internal async Task DownloadAssetAsync(string account, JsonNode info, Stream destination, CancellationToken ct)
     {
         var uri = AssetUri(info["download_url"]?.GetValue<string>() ?? throw new SdkException("File download response has no URL.", "unsupported_file_response"));
+        RequireNative("asset downloads");
         if (uri.Authority != _options.BaseUri.Authority) CheckStorageDefaults();
         using var request = uri.Authority == _options.BaseUri.Authority
             ? Build(await GetCredentialsAsync(account, ct).ConfigureAwait(false), HttpMethod.Get, uri.PathAndQuery.TrimStart('/'), null)

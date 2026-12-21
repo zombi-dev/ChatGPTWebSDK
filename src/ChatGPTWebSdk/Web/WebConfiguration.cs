@@ -74,8 +74,12 @@ public sealed class WebEndpointProfile
     };
 }
 
+public enum WebExecutionMode { ExternalApi = 0, Hybrid = 1, BrowserOnly = 2, ApiOnly = 3, APIOnly = ApiOnly }
+
 public sealed class WebClientOptions
 {
+    public WebExecutionMode Mode { get; init; } = WebExecutionMode.ApiOnly;
+    public Browser.BrowserOptions Browser { get; init; } = new();
     public Protocol.ReadRetryOptions ReadRetries { get; init; } = new();
     public bool IgnoreModelRestrictions { get; init; } = true;
     public Uri BaseUri { get; init; } = new("https://chatgpt.com/");
