@@ -161,6 +161,13 @@ public sealed partial class WebConversation
         (_session, Scope, _context) = (session, scope, context);
     }
     public Task<ConversationState> GetStateAsync(CancellationToken ct = default) => _session.Client.GetStateAsync(Scope, ct);
+    /// <summary>Read back a single user-submitted turn in Hybrid. Does not open, control or submit to the browser.</summary>
+    public Task<WebChatResult> ConfirmBrowserTurnAsync(string code, string expectedText, string? expectedModel = null,
+        ReasoningEffort? expectedEffort = null, CancellationToken ct = default) =>
+        _context.TemporaryChat || _context.ResolveGizmoId() != null
+            ? throw new UnsupportedWebFeatureException("manual confirmation for temporary or project chats")
+            : _session.Client.ConfirmBrowserTurnAsync(Scope, code, expectedText, expectedModel, expectedEffort?.Value, ct);
+
     public Task RefreshAsync(CancellationToken ct = default) => _session.Client.RefreshAsync(Scope, ct);
     public Task ReconcileAsync(CancellationToken ct = default) => _session.Client.ReconcileAsync(Scope, ct);
     public Task RenameAsync(string title, CancellationToken ct = default) => !string.IsNullOrWhiteSpace(title) ?
