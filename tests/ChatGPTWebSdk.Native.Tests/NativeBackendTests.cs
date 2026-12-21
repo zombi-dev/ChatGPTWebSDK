@@ -31,6 +31,22 @@ public sealed class NativeBackendTests
         Mode = Native.ChatGPTWebMode.ExternalApi, Endpoints = new(), IgnoreModelRestrictions = true, ConversationStore = new InMemoryConversationStore()
     });
 
+    [Theory]
+    [InlineData(Native.ChatGPTWebMode.ApiOnly, WebExecutionMode.ApiOnly)]
+    [InlineData(Native.ChatGPTWebMode.ExternalApi, WebExecutionMode.ExternalApi)]
+    [InlineData(Native.ChatGPTWebMode.BrowserOnly, WebExecutionMode.BrowserOnly)]
+    [InlineData(Native.ChatGPTWebMode.Hybrid, WebExecutionMode.Hybrid)]
+    public async Task WebExecutionIsLazyAndScopedToThisRuntime(Native.ChatGPTWebMode mode, WebExecutionMode expected)
+    {
+        await using var runtime = new Native.ChatGPTWebRuntime(new()
+        {
+            Mode = mode, Browser = new() { DriverPath = "missing-driver" }, ConversationStore = new InMemoryConversationStore(),
+            Credentials = mode == Native.ChatGPTWebMode.BrowserOnly ? null : new StaticWebCredentialProvider("default", new())
+        });
+        Assert.Equal(expected, runtime.Session().Mode);
+        Assert.NotEmpty(typeof(OpenAIClient).Assembly.GetName().GetPublicKeyToken()!);
+    }
+
     [Fact]
     public void Integration_references_the_real_strong_named_official_assembly()
     {

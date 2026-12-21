@@ -155,6 +155,44 @@ public sealed class BrowserIntegrationTests
         Assert.False((await chat.GetStateAsync()).RequiresReconciliation);
     }
 
+    [BrowserFact]
+    public async Task HybridPreflightWaitsForExplicitAccountPairing()
+    {
+        await using var server = await StartSiteAsync(Page);
+        using var native = new FakeWebHandler { Requirements = new() { ["turnstile"] = new System.Text.Json.Nodes.JsonObject { ["required"] = true } } };
+        using var http = new HttpClient(native);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var stages = new List<BrowserStage>();
+        await using var session = new WebSession(new StaticWebCredentialProvider("demo", new() { AccessToken = "fixture" }),
+            new("demo", "person"), new()
+            {
+                Mode = WebExecutionMode.Hybrid, BaseUri = new(server.Urls.Single() + "/"),
+                Browser = new() { HeadlessTest = true, ExecutablePath = Environment.GetEnvironmentVariable("CHATGPT_WEB_TEST_BINARY"),
+                    StageChanged = s => { stages.Add(s); if (s == BrowserStage.ConfirmAccount) stop.Cancel(); } }
+            }, http: http);
+        var chat = session.Chat();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => chat.SendAsync("private", stop.Token));
+        Assert.Contains(BrowserStage.ConfirmAccount, stages);
+        Assert.DoesNotContain(BrowserStage.Submitting, stages);
+        Assert.Empty(native.Turns);
+        Assert.False((await chat.GetStateAsync()).RequiresReconciliation);
+    }
+
+    [BrowserFact]
+    public async Task UnknownSelectionNeverSendsWithADifferentModel()
+    {
+        await using var server = await StartSiteAsync(Page);
+        using var native = new HttpClient(new NoNativeRequests());
+        var stages = new List<BrowserStage>();
+        await using var session = Create(server, native, stages.Add);
+        var chat = session.Chat();
+        var error = await Assert.ThrowsAsync<BrowserInteractionException>(() =>
+            chat.SendAsync("test", WebConversation.Automatic with { Id = "unavailable" }));
+        Assert.Equal("browser_selection_unavailable", error.Code);
+        Assert.DoesNotContain(BrowserStage.Submitting, stages);
+        Assert.False((await chat.GetStateAsync()).RequiresReconciliation);
+    }
+
     private sealed class NoNativeRequests : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
