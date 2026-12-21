@@ -27,6 +27,12 @@ internal sealed class LocalWebDriver : IAsyncDisposable
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
             RedirectStandardError = true, ArgumentList = { "--port=0" }
         };
+        // Browser children never need the application’s API keys or proxy configuration.
+        foreach (var key in start.Environment.Keys.Where(k =>
+                     k.StartsWith("OPENAI_", StringComparison.OrdinalIgnoreCase) ||
+                     k.StartsWith("CHATGPT_", StringComparison.OrdinalIgnoreCase) ||
+                     k.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
         var process = new Process { StartInfo = start };
         var port = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         process.OutputDataReceived += (_, e) =>
