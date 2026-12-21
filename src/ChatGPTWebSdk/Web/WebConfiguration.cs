@@ -76,6 +76,7 @@ public sealed class WebEndpointProfile
 
 public sealed class WebClientOptions
 {
+    public Protocol.ReadRetryOptions ReadRetries { get; init; } = new();
     public bool IgnoreModelRestrictions { get; init; }
     public Uri BaseUri { get; init; } = new("https://chatgpt.com/");
     public WebEndpointProfile Endpoints { get; init; } = new();
@@ -104,6 +105,7 @@ public static class WebHttpClient
     public static HttpClient Create() => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        ConnectTimeout = TimeSpan.FromSeconds(30),
         UseCookies = false,
         AutomaticDecompression = DecompressionMethods.All,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)

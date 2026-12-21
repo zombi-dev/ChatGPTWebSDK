@@ -7,8 +7,9 @@ internal static class HttpProtocol
 {
     public static Uri RelativeUri(Uri baseUri, string path)
     {
-        if (!baseUri.IsAbsoluteUri || !baseUri.AbsoluteUri.EndsWith('/'))
-            throw new ArgumentException("BaseUri must be an absolute URI ending with '/'.");
+        if (!baseUri.IsAbsoluteUri || baseUri.Scheme != "https" && !(baseUri.Scheme == "http" && baseUri.IsLoopback) ||
+            baseUri.UserInfo.Length > 0 || baseUri.Query.Length > 0 || baseUri.Fragment.Length > 0 || !baseUri.AbsoluteUri.EndsWith('/'))
+            throw new ArgumentException("BaseUri requires HTTPS or loopback HTTP and a trailing slash, without user information, query or fragment.");
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\\') || path.Contains('#') ||
             path.StartsWith("//", StringComparison.Ordinal) ||
             Uri.TryCreate(path, UriKind.Absolute, out var absolute) && absolute.Scheme is "https" or "http")
@@ -30,7 +31,7 @@ internal static class HttpProtocol
         if (response.StatusCode == HttpStatusCode.Unauthorized) code = "authentication_required";
         if (response.StatusCode == HttpStatusCode.Forbidden) code = "web_access_denied";
         if ((int)response.StatusCode == 429) code = "rate_limit_exceeded";
-        throw new SdkException($"Endpoint returned HTTP {(int)response.StatusCode}. Check authentication, account permissions and request requirements.", code, response.StatusCode);
+        throw new SdkException($"Endpoint returned HTTP {(int)response.StatusCode}. Check authentication, account permissions and request requirements.", code, response.StatusCode) { RetryAfter = NativeHttp.RetryAfter(response) };
     }
 
     public static async Task<JsonNode> ReadJsonAsync(HttpResponseMessage response, CancellationToken ct)

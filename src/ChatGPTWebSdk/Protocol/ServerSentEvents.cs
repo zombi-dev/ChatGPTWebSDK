@@ -13,7 +13,8 @@ public static class ServerSentEvents
         using var reader = new StreamReader(stream, Encoding.UTF8, true, 4096, leaveOpen: true);
         var data = new StringBuilder();
         string? eventName = null, id = null;
-        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxEventCharacters);
+        await foreach (var line in BoundedLines.ReadAsync(reader, (int)Math.Min(int.MaxValue, (long)maxEventCharacters + 16), cancellationToken).ConfigureAwait(false))
         {
             if (line.Length == 0)
             {
@@ -30,7 +31,7 @@ public static class ServerSentEvents
             switch (field)
             {
                 case "data":
-                    if (data.Length + value.Length + 1 > maxEventCharacters)
+                    if (value.Length >= maxEventCharacters - data.Length)
                         throw new SdkException("The SSE event exceeds the configured limit.", "event_too_large");
                     data.Append(value).Append('\n');
                     break;

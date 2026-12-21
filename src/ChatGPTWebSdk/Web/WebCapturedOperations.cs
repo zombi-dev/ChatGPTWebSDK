@@ -113,8 +113,7 @@ public sealed partial class ChatGptWebTransport
     internal async Task<HttpResponseMessage> SendCapturedResponseAsync(string account, HttpMethod method, string path, JsonNode? body, bool authorize, CancellationToken ct)
     {
         var credential = authorize ? await GetCredentialsAsync(account, ct).ConfigureAwait(false) : await credentials.GetAsync(account, ct).ConfigureAwait(false);
-        using var request = Build(credential, method, path, body, authorize);
-        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        var response = await DispatchAsync(credential, method, path, body, authorize, ct).ConfigureAwait(false);
         try { await HttpProtocol.EnsureSuccessAsync(response, ct).ConfigureAwait(false); return response; }
         catch { response.Dispose(); throw; }
     }

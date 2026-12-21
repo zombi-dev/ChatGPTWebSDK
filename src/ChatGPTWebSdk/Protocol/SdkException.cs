@@ -4,6 +4,7 @@ namespace ChatGPTWebSdk.Protocol;
 
 public class SdkException(string message, string code = "sdk_error", HttpStatusCode? statusCode = null) : Exception(message)
 {
+    public TimeSpan? RetryAfter { get; init; }
     public string Code { get; } = code;
     public HttpStatusCode? StatusCode { get; } = statusCode;
 }

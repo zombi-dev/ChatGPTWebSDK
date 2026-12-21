@@ -48,12 +48,13 @@ public sealed partial class ChatGptWebTransport
         var id = creation["file_id"]?.GetValue<string>() ?? throw new SdkException("Upload response has no file ID.", "unsupported_file_response");
         var upload = AssetUri(creation["upload_url"]?.GetValue<string>() ?? throw new SdkException("Upload response has no URL.", "unsupported_file_response"));
         if (upload.Authority == _options.BaseUri.Authority) throw new SdkException("Expected an external signed upload URL.", "unsupported_file_response");
+        CheckStorageDefaults();
         using (var request = new HttpRequestMessage(HttpMethod.Put, upload))
         {
             request.Headers.Add("x-ms-blob-type", "BlockBlob");
             request.Headers.Add("x-ms-version", "2020-04-08");
             request.Headers.Add("x-ms-blob-content-type", mime);
-            request.Content = new ByteArrayContent(buffer.ToArray());
+            request.Content = new ByteArrayContent(buffer.GetBuffer(), 0, checked((int)buffer.Length));
             request.Content.Headers.ContentType = new(mime);
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             await HttpProtocol.EnsureSuccessAsync(response, ct).ConfigureAwait(false);
@@ -71,8 +72,9 @@ public sealed partial class ChatGptWebTransport
             await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var reader = new StreamReader(input);
             bool completed = false;
-            while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+            await foreach (var raw in BoundedLines.ReadAsync(reader, _options.MaxEventCharacters, ct).ConfigureAwait(false))
             {
+                var line = raw;
                 if (line.StartsWith("data:", StringComparison.Ordinal)) line = line[5..].TrimStart();
                 if (!line.StartsWith('{')) continue;
                 var progress = JsonNode.Parse(line);
@@ -94,13 +96,25 @@ public sealed partial class ChatGptWebTransport
     public async Task DownloadFileAsync(string account, string fileId, Stream destination, CancellationToken ct = default)
     {
         var info = await GetFileDownloadInfoAsync(account, fileId, ct).ConfigureAwait(false);
+        await DownloadAssetAsync(account, info, destination, ct).ConfigureAwait(false);
+    }
+
+    internal async Task DownloadAssetAsync(string account, JsonNode info, Stream destination, CancellationToken ct)
+    {
         var uri = AssetUri(info["download_url"]?.GetValue<string>() ?? throw new SdkException("File download response has no URL.", "unsupported_file_response"));
+        if (uri.Authority != _options.BaseUri.Authority) CheckStorageDefaults();
         using var request = uri.Authority == _options.BaseUri.Authority
             ? Build(await GetCredentialsAsync(account, ct).ConfigureAwait(false), HttpMethod.Get, uri.PathAndQuery.TrimStart('/'), null)
             : new HttpRequestMessage(HttpMethod.Get, uri);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         await HttpProtocol.EnsureSuccessAsync(response, ct).ConfigureAwait(false);
         await response.Content.CopyToAsync(destination, ct).ConfigureAwait(false);
+    }
+
+    private void CheckStorageDefaults()
+    {
+        if (http.DefaultRequestHeaders.Any(h => h.Key.ToLowerInvariant() is not ("accept" or "accept-encoding" or "user-agent" or "accept-language")))
+            throw new SdkException("Use a dedicated HTTP client without default credentials for storage requests.", "unsafe_storage_headers");
     }
 
     private Uri AssetUri(string url)

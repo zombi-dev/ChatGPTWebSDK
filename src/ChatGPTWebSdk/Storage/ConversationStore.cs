@@ -133,15 +133,35 @@ public sealed class FileConversationStore : IConversationStore, IResponseScopeIn
     {
         _directory = Path.GetFullPath(directory);
         _lockTimeout = lockTimeout ?? TimeSpan.FromMinutes(5);
-        Directory.CreateDirectory(_directory);
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(_directory);
+        else Directory.CreateDirectory(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
+    private static FileStream CreatePrivate(string path)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+            Options = FileOptions.Asynchronous | FileOptions.WriteThrough
+        };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new(path, options);
+    }
+
+    private static async Task WritePrivateAsync<T>(string path, T value, CancellationToken ct)
+    {
+        await using var file = CreatePrivate(path);
+        await JsonSerializer.SerializeAsync(file, value, cancellationToken: ct).ConfigureAwait(false);
+        await file.FlushAsync(ct).ConfigureAwait(false);
+        file.Flush(flushToDisk: true);
+    }
+
     private string ResponsePath(string account, string user, string id) => Path.Combine(_directory,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[] { account, user, id })))).ToLowerInvariant() + ".response-index.json");
     public async Task RecordResponseScopeAsync(ConversationScope scope, string responseId, CancellationToken ct = default)
     {
         var path = ResponsePath(scope.AccountId, scope.UserId, responseId);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(scope), ct).ConfigureAwait(false); File.Move(temporary, path, true); }
+        try { await WritePrivateAsync(temporary, scope, ct).ConfigureAwait(false); File.Move(temporary, path, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
     public async Task<ConversationScope?> FindResponseScopeAsync(string accountId, string userId, string responseId, CancellationToken ct = default)
@@ -176,7 +196,7 @@ public sealed class FileConversationStore : IConversationStore, IResponseScopeIn
                 var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(scope.UserId), ct).ConfigureAwait(false);
+                    await WritePrivateAsync(temporary, scope.UserId, ct).ConfigureAwait(false);
                     File.Move(temporary, path);
                 }
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -214,12 +234,7 @@ public sealed class FileConversationStore : IConversationStore, IResponseScopeIn
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-                {
-                    await JsonSerializer.SerializeAsync(file, state, cancellationToken: ct).ConfigureAwait(false);
-                    await file.FlushAsync(ct).ConfigureAwait(false);
-                    file.Flush(flushToDisk: true);
-                }
+                await WritePrivateAsync(temporary, state, ct).ConfigureAwait(false);
                 File.Move(temporary, path, overwrite: true);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
