@@ -37,6 +37,14 @@ jobs:
             node tools/ci/check-commit.cjs $env:RELEASE_COMMIT $taskVersion
             if ($LASTEXITCODE -ne 0) { throw 'Commit validation failed.' }
           }
+      - name: Enable real Chromium tests against loopback on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          google-chrome --version
+          chromedriver --version
+          echo "CHATGPT_WEB_TEST_BINARY=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          echo "CHATGPT_WEB_TEST_BROWSER=1" >> "$GITHUB_ENV"
       - name: Run SDK and extension tests before artifact builds
         shell: pwsh
         run: ./test.ps1 -BuildRoot artifacts/build
