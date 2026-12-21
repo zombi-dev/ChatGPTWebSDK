@@ -55,6 +55,22 @@ public sealed class ExampleSmokeTests
         Assert.Equal("blocked", report["status"]!.GetValue<string>()); Assert.Equal(code, report["code"]!.GetValue<string>());
     }
     [Theory]
+    [InlineData("is_disabled", true)]
+    [InlineData("is_active", false)]
+    public async Task Disabled_catalog_is_blocked_without_sending_or_raising_a_critical_failure(string flag, bool value)
+    {
+        using var http = new HttpClient(new RecordingHandler((request, _) =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            var model = new JsonObject { ["slug"] = "example", [flag] = value };
+            return Task.FromResult(FakeWebHandler.Json(new JsonObject { ["models"] = new JsonArray(model) }));
+        }));
+        var report = await SmokeCheck.RunAsync(Authentication(), http);
+        Assert.Equal("blocked", report["status"]!.GetValue<string>());
+        Assert.Equal("account_models_unavailable", report["code"]!.GetValue<string>());
+        Assert.Empty(report["models"]!.AsArray());
+    }
+    [Theory]
     [InlineData("{}")] [InlineData("{\"models\":{}}")] [InlineData("{\"models\":[{}]}")]
     public async Task Changed_model_schema_is_a_confirmed_example_failure(string json)
     {

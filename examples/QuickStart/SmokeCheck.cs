@@ -58,7 +58,7 @@ internal static class SmokeCheck
             catch (Exception ex)
             { SetFailure(report, ex); return report; }
             if (selected.Length == 0)
-            { report["status"] = slugs.Length == 0 ? "blocked" : "failed"; report["code"] = slugs.Length == 0 ? "account_models_unavailable" : "no_supported_models"; return report; }
+            { report["status"] = "blocked"; report["code"] = "account_models_unavailable"; return report; }
             foreach (var model in selected)
             {
                 var entry = new JsonObject { ["model"] = model, ["status"] = "passed", ["code"] = "ok" };
