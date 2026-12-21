@@ -1,6 +1,6 @@
 # Optional Codex OAuth transport
 
-Version 1.6.0 includes a direct HTTP transport adapted from [evanzhoudev/openai-oauth](https://github.com/EvanZhouDev/openai-oauth). It uses `https://chatgpt.com/backend-api/codex/` with a Codex OAuth access token and the account ID. It does not obtain Sentinel answers or start Chromium. Authentication and account entitlements still apply.
+The SDK retains the direct HTTP transport adapted from [evanzhoudev/openai-oauth](https://github.com/EvanZhouDev/openai-oauth). It uses `https://chatgpt.com/backend-api/codex/` with a Codex OAuth access token and the account ID. It uses the explicitly selected OAuth session. Authentication and account entitlements still apply.
 
 Choose this explicitly when you want stateless Codex Responses. Keep `ChatGPTWeb.Initialize(...)` for real ChatGPT website conversations, projects, temporary chats, uploads and other existing web operations. The SDK never switches an uncertain web generation to OAuth automatically. OAuth model slugs and access are discovered separately from the web model allowlist.
 

@@ -1,4 +1,23 @@
-# Supplied HAR coverage
+# Captured protocol coverage
+
+## Dot room and account captures
+
+The two December captures were inspected locally. No raw messages, user identifiers, credentials, activity URLs or downloaded files are included. The exporter provided a [pagination and authorship reference](REFERENCES.md). A room participant with a user role can be the Dot. The message reader uses room member identity in addition to role.
+
+| Observation | 2.0 support |
+| --- | --- |
+| Profile and lookup by thread, room and member identities | `web.Dots.GetAsync`, `FindByThreadAsync`, `OpenAsync` and `OpenByThreadAsync`. Verify room membership before claiming the owner scope. |
+| Model options, pause flags, room settings, notifications, active root thread | Read-only profile and settings snapshots. A property missing from the service may be unavailable. |
+| Message pages, replies, file metadata, choice prompts, selections, tombstones | `GetPageAsync`, `GetHistoryAsync`, `WatchAsync`, `DownloadAsync` and typed option picker fields. Existing selections do not establish a write contract. |
+| Text submission and acknowledgement, read receipts | `SendAsync` requires separate per-request authorization. Request IDs support `ReconcileAsync`. `MarkReadAsync` is explicit. No outgoing attachment evidence. |
+| Activity header, topics, threads, email and Slack | Read status, activity and thread pages. Optional header API distinguishes an observed 404 from a transport failure. No connection changes. |
+| Room live readiness and browser activity cursor | SSE readiness, unknown type notifications and NDJSON cursor observations. The host SDK controls no browser. Token streaming of a Dot answer was not established. |
+| Responding heartbeat and preparation | No automatic presence claims or replay of UI coordination requests. Do not reuse capture values to authorize writes. |
+| Private site assets, telemetry and unrelated account routes | Excluded from SDK behavior. Access is limited to the selected backend and explicit operations. |
+
+See [verification](VERIFICATION.md) for the distinction between observed, fixture-tested and live requests.
+
+## Original web capture
 
 The 2026-10-02 capture has 688 entries: 292 ChatGPT service requests, 362 frontend assets/telemetry requests, 10 Cloudflare browser resources and 24 external resources. Its 292 service requests normalize to the 55 operations below. The external signed upload PUT is supported by UploadFileAsync, which sends no ChatGPT authentication to the storage host. External image/static resources and preflight requests belong to browser resource loading. They are not independent SDK service operations.
 

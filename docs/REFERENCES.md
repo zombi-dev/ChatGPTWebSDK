@@ -16,13 +16,11 @@ All 13 additional repositories were cloned locally with their source and license
 | [PawanOsman/PyGPT](https://github.com/PawanOsman/PyGPT) | `529df6628419` | MIT | `src/pygpt.py`: historical Socket.IO transport, conversation persistence and deprecated service. The SDK uses direct authenticated HTTPS and atomic scoped state. |
 | [labteral/chatgpt-python](https://github.com/labteral/chatgpt-python) | `3b982543a22d` | GPL-3.0 | `chatgpt/chatgpt.py` and `interceptor.js`: old session caching, fetch interception and streaming. The SDK aborts the unsent bootstrap draft and excludes tokens/private responses from diagnostics. |
 | [codeastra2/ChatGPTDevFriendly](https://github.com/codeastra2/ChatGPTDevFriendly) | `b72543adc0da` | MIT | `src/chatgptdevfriendly/v1.py`: official Chat Completions, rollback, context trimming and retries. Scoped branch/history operations are supported; paid API embeddings are not fabricated as a web feature. |
-| [taranjeet/unofficial-chatgpt-api](https://github.com/taranjeet/unofficial-chatgpt-api) | `371abb7ec17e` | No license file found | `server.py`: persistent Playwright browser, DOM sending, regeneration and reset. The SDK uses temporary owned browser contexts only for Sentinel and HTTP for generation. |
+| [taranjeet/unofficial-chatgpt-api](https://github.com/taranjeet/unofficial-chatgpt-api) | `371abb7ec17e` | No license file found | `server.py`: persistent Playwright browser, DOM sending, regeneration and reset. Version 2 removes browser contexts. |
 
 The original [Simatwa/WebChatGPT](https://github.com/Simatwa/WebChatGPT) is an older protocol reference. The supplied HAR provides the observed modern request shapes, project/temporary flags, file upload sequence and stream variants. [HAR_COVERAGE.md](HAR_COVERAGE.md) records those mappings without private values.
 
 The replacement's public types come from the separately licensed, vendored [official OpenAI .NET SDK](https://github.com/openai/openai-dotnet), pinned to 2.14.0; its license is retained. The [official OpenAPI repository](https://github.com/openai/openai-openapi) is the source for the separate 353-operation REST catalog. This does not imply those platform endpoints are available on ChatGPT web.
-
-Browser implementation uses Chromium's [unified headless mode](https://developer.chrome.com/docs/automation-and-testing/headless), the browser-level [SystemInfo DevTools domain](https://chromedevtools.github.io/devtools-protocol/tot/SystemInfo/), and the browser pinned by [Microsoft.Playwright](https://playwright.dev/dotnet/docs/browsers). Hardware availability is observed through Chromium's compositing status; software mode disables GPU rendering/compositing. Browser bundles retain their driver, Node and Chromium license notices.
 
 ## v1.6.0 OAuth reference and adapted implementation
 
@@ -32,16 +30,14 @@ Reviewed `packages/core/src/runtime.ts`, `state.ts`, `sse.ts`, `models.ts`, `ima
 
 The React sign-in UI, browser IndexedDB store, Node CLI daemon and extension handshake are separate application flows; they are not dependencies of the C# SDK. Existing web image/upload management remains on the web backend; the OAuth image client uses the separate Codex image endpoints. The OAuth backend passes supported Responses tools through but does not invent website conversation IDs or automatically replace a failed web generation with a different backend. The account's upstream permissions and model access remain authoritative. See [OAuth usage](OAUTH.md) and [OpenAI Codex authentication](https://developers.openai.com/codex/auth).
 
-## v1.7.0 HTTP Sentinel reference
-
-[realasfngl/ChatGPT](https://github.com/realasfngl/ChatGPT) was cloned and reviewed at [`a9544579d649fce7796c3e60460a975bfae7d5eb`](https://github.com/realasfngl/ChatGPT/tree/a9544579d649fce7796c3e60460a975bfae7d5eb) on 2026-10-12. No license file was found. The SDK contains an independently written C# protocol implementation; the Python source and its dependencies are not vendored or required.
-
-Reviewed `wrapper/chatgpt.py`, `reverse/challenges.py`, `reverse/decompiler.py`, `reverse/parse.py` and `reverse/vm.py`. The unmodified client failed because its external geolocation HTML parser was outdated. A private parser adapter allowed its anonymous HTTP conversation to complete. The C# implementation instead reads location/build metadata from the same ChatGPT page, avoids both external location requests, caches metadata and HTTP connections, serializes fixed proof fields once and interprets bounded symbolic instructions directly instead of generating JavaScript and parsing an AST. It rejects unsupported instruction formats and runs no downloaded code.
-
-The reference's brittle conversation-ID extraction and incomplete SSE handling were not adopted. Existing SDK full-message/patch decoding, per-user remote conversation bindings, temporary/project context, MCP loops and uncertain-send reconciliation remain shared by all web modes. Authenticated HTTP generation and append-only follow-ups are independently verified; the reference's anonymous success alone is not used as evidence of signed-in support. See [verification](VERIFICATION.md).
-
 ## v1.7.1 document and ZIP reference
 
 The [lesleyxyz/ChatGPT `patch-1` fork](https://github.com/lesleyxyz/ChatGPT/tree/652e434190f4fd6277569a50491542d0765c316e) was cloned and reviewed at `652e434190f4fd6277569a50491542d0765c316e`, against upstream `a9544579d649fce7796c3e60460a975bfae7d5eb`. Four fork-only commits add general file uploads, authorization and wrapper refactoring; it misses three later upstream commits. The VM, proof solver and parser source files are identical between those tips. No license file was found; no fork source was copied or vendored.
 
 The independently implemented C# change takes the protocol distinction between document metadata attachments and image pointers, and the `my_files`/`ace_upload`/`multimodal` upload categories. The signed-in backend accepted both PDF and ZIP upload/processing flows and read their file contents in live verification on 2026-10-13. The C# implementation retains correct MIME types, case-insensitive filenames, real streaming, per-user ownership, cached history and scoped credentials. The fork's broken image-call signatures, global authorization headers on external hosts, PNG labeling of all images, anonymous-only routes and unlimited response buffering were not adopted.
+
+## 2.0 protocol references
+
+- [OpenAI Responses](https://developers.openai.com/api/docs/guides/conversation-state), [background streaming](https://developers.openai.com/api/docs/guides/background), [WebSocket mode](https://developers.openai.com/api/docs/guides/websocket-mode), [function calls](https://developers.openai.com/api/docs/guides/function-calling) and [remote MCP](https://developers.openai.com/api/docs/guides/tools-connectors-mcp) guide the typed platform client.
+- The [Codex app-server protocol](https://learn.chatgpt.com/docs/app-server) and the schema generated by the locally installed CLI informed thread, goal, MCP and usage messages.
+- [OpenAI's Dots overview](https://openai.com/index/bringing-dots-to-more-people-in-chatgpt/) gives product context. The [exporter's Dot reader](https://github.com/pionxzh/chatgpt-exporter/blob/84952cf52baef55e8d8d003650331edcfe1fcab2/src/dot.ts) provided a comparison for membership, author identity and pagination. The SDK's C# implementation uses its own HTTP client and owner-scoped state. See [capture coverage](HAR_COVERAGE.md) for the observed limits.

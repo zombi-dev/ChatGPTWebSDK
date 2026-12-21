@@ -1,12 +1,71 @@
-# MCP tools through ChatGPT conversations (v1.6.2)
+# MCP and function calls
 
-Register MCP servers once, then use the normal ChatClient or ResponsesClient. The SDK lists the servers' tools, adds a tool manifest to the appended user input, recognizes assistant tool requests, calls the selected MCP server, appends an internal user message containing the results, and continues the same remote ChatGPT conversation until a final answer arrives. Every generation uses fresh Sentinel authorization through your selected authentication mode.
+Choose who owns tool execution. A tool server can read or change real data. Restrict servers and tools to the application's needs, validate arguments and review every operation with side effects.
+
+| Surface | Executor | Scope and approval |
+| --- | --- | --- |
+| `chat.Tools` or `room.Tools` | Local C# MCP client via HTTP or stdio | Owner and thread, with optional per-call scope. Configure `RequireApproval` and `ApproveToolCall`. |
+| `ApiSession` | Platform remote MCP | HTTPS endpoints declared at session, conversation or turn. Approval is required by default. |
+| `CodexThread` | Configured Codex app-server | Native `mcpServer/tool/call`. The SDK declines unsolicited approval or permission requests. |
+| Web compatibility bridge | SDK after parsing a complete model request | Prompt-mediated fallback. The remote history includes tool turns. |
+
+## Direct calls in chats and Dots
+
+```csharp
+using System.Text.Json.Nodes;
+using ChatGPTWebSdk.Mcp;
+
+var tools = room.Tools; // Or chat.Tools
+tools.Configure(new McpScopeOptions
+{
+    InheritServers = false,
+    Servers = [new() {
+        Label = "catalog", Endpoint = new Uri("https://example.org/mcp"),
+        AllowedTools = ["lookup"], RequireApproval = true
+    }]
+});
+var list = await tools.ListAsync(ct: ct);
+var result = await tools.CallAsync("catalog", "lookup", new JsonObject { ["sku"] = "A17" },
+    callId: operationId, ct: ct);
+```
+
+Supply a unique application operation ID. The call requires an approval callback on `McpConversationOptions` at session construction. With no callback the SDK denies this example's call. A message-level `McpScopeOptions` can change the selection without changing the room. Use `PendingAsync` after a disconnect and `ResolveAsync` only when you have independently determined the outcome. Never reuse an ID for a new operation. Results stay in application state unless you explicitly send them. A Dot message never triggers local execution.
+
+## Platform remote MCP
+
+```csharp
+using ChatGPTWebSdk.OpenAI;
+
+using var api = new ApiSession(apiKey, tools: [
+    new RemoteMcp("docs", new Uri("https://example.org/mcp"), ["search"])
+]);
+var conversation = await api.CreateChatAsync(ct: ct);
+var turn = new ApiTurn(model, "Find the deployment checklist");
+var approvals = new List<ResponseEvent>();
+await foreach (var item in conversation.StreamAsync(turn, ct))
+{
+    if (item.Kind == ResponseEventKind.McpApproval) approvals.Add(item);
+    if (item.IsTerminal && item.Kind != ResponseEventKind.Completed)
+        throw new InvalidOperationException("The stream did not complete.");
+}
+foreach (var item in approvals)
+{
+    // This example denies each request. Review the server, name and arguments in a trusted UI.
+    await conversation.RespondToApprovalAsync(model, item.ItemId!, false, turn.Tools, ct);
+}
+```
+
+A supplied tool list replaces the inherited list. An empty list disables remote MCP for that turn. Review subsequent responses for further approvals. Request data may be disclosed to the selected remote service. See the [OpenAI remote MCP guide](https://developers.openai.com/api/docs/guides/tools-connectors-mcp).
+
+## ChatGPT web compatibility bridge
+
+Register MCP servers once, then use the normal ChatClient or ResponsesClient. The SDK lists the servers' tools, adds a tool manifest to the appended user input, recognizes assistant tool requests, calls the selected MCP server, appends an internal user message containing the results, and continues the same remote ChatGPT conversation until a final answer arrives. A generation that requires interactive verification stops with a challenge error.
 
 The application receives the final answer. Intermediate tool requests/results and protocol markers are excluded from ordinary completion text, Responses output, SSE text deltas, stored Responses input items, and the visible transcript used for Chat Completions history resubmissions. The remote thread still contains those actual turns. Result messages carry an `is_visually_hidden_from_conversation` metadata hint; the ChatGPT website's treatment of that hint is not guaranteed. This does not create a separate system/tool role in ChatGPT or erase remote messages.
 
-The complete download's example also accepts `CHATGPT_WEB_MCP_URL`: set it to your MCP endpoint before `dotnet run --project example`. The example streams the final answer and automatically uses that server's tools.
+The DLL archive's QuickStart example accepts `CHATGPT_WEB_MCP_URL`. It requires explicit console approval for each call and denies redirected input.
 
-## Quick start: a remote server
+## Register a remote server
 
 ```csharp
 using ChatGPTWebSdk.Mcp;
@@ -39,7 +98,7 @@ The SDK uses ModelContextProtocol.Core **2.2.0** for MCP initialization, JSON-RP
 
 HTTP headers are sent only to the registered MCP origin. Redirects and legacy SSE endpoints pointing to another origin are blocked. MCP headers, endpoint URLs, local commands, environment values, and ChatGPT session credentials do not enter the tool manifest. Tool arguments and results do enter the ChatGPT conversation, as required for the model to use them.
 
-## Servers for one chat or one message (v1.3.0)
+## Servers for one chat or one message
 
 Initialization servers remain available by default. A chat scope belongs to the exact `(account, user, thread)` binding, and a message scope covers one logical request, including every internal tool/result round. Both scopes accept the same complete `McpServerConfiguration`: their own endpoint URL, HTTP headers, transport, stdio command/arguments/environment, or application-supplied client. They do not require any servers at initialization.
 

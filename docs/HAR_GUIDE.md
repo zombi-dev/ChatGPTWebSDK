@@ -2,7 +2,7 @@
 
 The supplied 2026-10-02 capture already includes 688 entries and 11 generation streams, covering images, edits, regeneration, temporary chats and deletion. Those flows do not require another HAR for structural implementation. A HAR cannot guarantee acceptance of SDK HTTP traffic or replace fresh Sentinel answers.
 
-For future changes, start with a **sanitized HAR with response content**, created using a disposable test conversation. Preserve URLs, JSON field names, message/conversation IDs and SSE structure. Remove unrelated personal content. An authenticated capture containing real cookies/tokens should remain local; the importer can consume it without printing secrets.
+Keep raw archives private even if a browser labels them sanitized. For troubleshooting, submit a synthetic fixture containing method names, route templates and the minimum response structure. Replace identifiers consistently with fake values. Remove request headers, cookies, query values, text, signed URLs and file data. Never paste a session credential into an issue or a chat.
 
 ## Baseline capture procedure
 
@@ -58,7 +58,7 @@ dotnet run --project tools/ChatGPTWebSdk.Cli -- smoke .\local.session.json --sen
 
 The --send test checks remembered context, matching conversation IDs, and independently retrieves the remote graph to verify both assistant messages. It does not delete the test conversation. For restart acceptance, rerun the proxy with the same session directory and use the same client key/thread to append a new message.
 
-If the server requires a fresh preparation body, proof token or another transport, retain that exact request/response sequence in the capture. The default ApiOnly mode obtains fresh requirements and decodes supported challenges in C# over HTTP. Select Hybrid explicitly for an isolated browser session, or ExternalApi for the former ApiOnly behavior with externally supplied answers. Set Browser.ReuseSession=false in Hybrid to close its session after each handshake. ApiOnly never opens a browser automatically. BrowserOnly is reserved and unimplemented.
+If additional service verification is required, the SDK reports the challenge. Never share or replay verification material. Provide only sanitized schema descriptions for compatibility reports.
 
 
 The `smoke-sdk` command repeats the same live acceptance using the actual official OpenAI client types. `resume-sdk <config> <saved-sdk-smoke-thread> <web-model-slug>` checks remembered context and independent remote history after a runtime restart.

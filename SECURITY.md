@@ -1,6 +1,6 @@
 # Security policy
 
-Security fixes target the latest release. Upgrade older versions before reporting a problem that has already been fixed. BrowserOnly is reserved and has no supported implementation.
+Security fixes target the latest release. Upgrade older versions before reporting a problem that has already been fixed. Version 2 removes browser drivers and automated challenge handling.
 
 ## Report a vulnerability
 
@@ -13,6 +13,10 @@ Include the affected version, platform, relevant configuration with credentials 
 The extension's copied string grants access to the signed-in ChatGPT session. Store it like a password, restrict its use to trusted processes and rotate the session if it leaks. The extension exports credentials only after an explicit toolbar click and copies them locally. The SDK's MCP registrations may contain credentials and can execute tools; register trusted servers and use allowlists and approval callbacks appropriate to your application.
 
 Bind each proxy key to its account and application user, use TLS for remote access and keep the proxy private unless you deliberately deploy it. Conversation isolation is an application boundary; it does not make multiple application users independent ChatGPT accounts.
+
+Use minimum permissions per user. All keys sharing an account and application user must have the same MCP allowlist. Reserve thread names starting with `__sdk_` for the SDK. Treat Dot text and external tool outputs as untrusted input. Reconcile interrupted requests before any new attempt.
+
+Protect local storage and diagnostic exports. Session files contain private messages. Store them on an encrypted volume under a dedicated OS account. Never serialize full response objects to logs. Review host HTTP tracing, reverse proxy logs and crash reporting separately. Caller-provided HTTP handlers must disable cross-origin redirects and shared cookies.
 
 ## Automation
 
