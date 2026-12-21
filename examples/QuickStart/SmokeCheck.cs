@@ -1,3 +1,4 @@
+using ChatGPTWebSdk.Accounts;
 using System.ClientModel;
 using System.Net;
 using System.Security.Cryptography;
@@ -34,16 +35,18 @@ internal static class SmokeCheck
         { report["code"] = "authentication_invalid"; return report; }
         using (runtime)
         {
-            string[] slugs;
+            string[] selected;
             try
             {
                 // Raw discovery observes additions even when the default compatibility list restricts them.
                 var raw = await runtime.Web.Transport.GetModelsAsync("monitor", ct);
                 if (raw["models"] is not JsonArray array || array.Any(m => m?["slug"] is not JsonValue v || !v.TryGetValue<string>(out _)))
                     throw new SdkException("Unknown model schema.", "unsupported_models_format");
-                slugs = array.Select(m => m!["slug"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+                var slugs = array.Select(m => m!["slug"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
                 if (slugs.Length > 128 || slugs.Any(s => s.Length is < 1 or > 80 || s.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '.' or '_'))))
                     throw new SdkException("Unknown model identifiers.", "unsupported_models_format");
+                selected = ModelInfo.FromWeb(raw).OrderByDescending(m => m.IsDefault).ThenBy(m => m.Id, StringComparer.Ordinal)
+                    .Select(m => m.Id).Distinct(StringComparer.Ordinal).Where(runtime.Web.Transport.ModelPolicy.IsAllowed).Take(2).ToArray();
                 report["catalog"] = new JsonArray(slugs.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray());
                 report["apiShape"] = ShapeHash(raw);
                 // Also check the public, official-compatible model client, not just the native transport.
@@ -54,7 +57,6 @@ internal static class SmokeCheck
             }
             catch (Exception ex)
             { SetFailure(report, ex); return report; }
-            var selected = slugs.Where(runtime.Web.Transport.ModelPolicy.IsAllowed).Take(2).ToArray();
             if (selected.Length == 0)
             { report["status"] = slugs.Length == 0 ? "blocked" : "failed"; report["code"] = slugs.Length == 0 ? "account_models_unavailable" : "no_supported_models"; return report; }
             foreach (var model in selected)

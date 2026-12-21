@@ -15,23 +15,54 @@ if (args.Contains("--smoke-test"))
     Environment.ExitCode = report["status"]!.GetValue<string>() switch { "passed" => 0, "blocked" => 2, _ => 1 };
     return;
 }
-var authentication = Environment.GetEnvironmentVariable("CHATGPT_WEB_AUTH") ??
-    throw new ArgumentException("Set CHATGPT_WEB_AUTH privately before starting the web example.");
-var mcpUrl = Environment.GetEnvironmentVariable("CHATGPT_WEB_MCP_URL");
-using var runtime = string.IsNullOrWhiteSpace(mcpUrl)
-    ? ChatGPTWeb.Initialize(authentication)
-    : throw new InvalidOperationException("Register MCP tools and an approval handler explicitly in your application.");
-var models = await runtime.CreateClient().GetOpenAIModelClient().GetModelsAsync();
-var model = Environment.GetEnvironmentVariable("CHATGPT_WEB_MODEL") ?? models.Value.First().Id;
-var chat = runtime.CreateClient(threadId: "quick-start").GetChatClient(model);
-Console.WriteLine($"Using web model {model}. Type /exit to leave.");
-while (true)
+using var stop = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+try
 {
-    Console.Write("You: ");
-    var input = Console.ReadLine();
-    if (input is null or "/exit") break;
-    Console.Write("ChatGPT: ");
-    await foreach (var update in chat.CompleteChatStreamingAsync(input))
-        foreach (var part in update.ContentUpdate) Console.Write(part.Text);
-    Console.WriteLine();
+    var authentication = Environment.GetEnvironmentVariable("CHATGPT_WEB_AUTH");
+    if (string.IsNullOrWhiteSpace(authentication))
+    {
+        Console.Error.WriteLine("Configure CHATGPT_WEB_AUTH privately before starting the web example.");
+        Environment.ExitCode = 2;
+        return;
+    }
+    var mcpUrl = Environment.GetEnvironmentVariable("CHATGPT_WEB_MCP_URL");
+    using var runtime = string.IsNullOrWhiteSpace(mcpUrl)
+        ? ChatGPTWeb.Initialize(authentication)
+        : ChatGPTWeb.Initialize(authentication, new McpConversationOptions
+        {
+            Servers = [new() { Label = "example", Endpoint = new Uri(mcpUrl), RequireApproval = true }],
+            ApproveToolCall = (call, ct) =>
+            {
+                if (ct.IsCancellationRequested || Console.IsInputRedirected ||
+                    call.ToolName.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.')))
+                    return ValueTask.FromResult(false);
+                Console.Write($"\nAllow {call.ToolName} on the configured server? Type yes to approve. ");
+                return ValueTask.FromResult(Console.ReadLine() == "yes" && !ct.IsCancellationRequested);
+            }
+        });
+    await using var web = runtime.Session();
+    var models = await web.GetModelsAsync(stop.Token);
+    var model = Environment.GetEnvironmentVariable("CHATGPT_WEB_MODEL") ??
+        (models.FirstOrDefault(m => m.IsDefault) ?? models.FirstOrDefault())?.Id;
+    if (string.IsNullOrWhiteSpace(model)) throw new InvalidOperationException();
+    var chat = runtime.CreateClient(threadId: "quick-start").GetChatClient(model);
+    Console.WriteLine("Type /exit to leave.");
+    while (!stop.IsCancellationRequested)
+    {
+        Console.Write("You> ");
+        var input = Console.ReadLine();
+        if (input is null or "/exit") break;
+        if (string.IsNullOrWhiteSpace(input)) continue;
+        Console.Write("ChatGPT> ");
+        await foreach (var update in chat.CompleteChatStreamingAsync(input).WithCancellation(stop.Token))
+            foreach (var part in update.ContentUpdate) Console.Write(part.Text);
+        Console.WriteLine();
+    }
+}
+catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"Request failed ({ex.GetType().Name}). Check authentication, service verification and conversation state before resending.");
+    Environment.ExitCode = 1;
 }

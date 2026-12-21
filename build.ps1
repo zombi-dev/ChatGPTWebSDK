@@ -9,6 +9,8 @@ try {
     $taskVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
     if ($taskVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must contain a three-part release version.' }
     if (!$SkipTests) { & ./test.ps1 -BuildRoot $BuildRoot }
+    dotnet run --project examples/Native -c Release -- --check
+    if ($LASTEXITCODE -ne 0) { throw 'Native example failed.' }
     $taskDist = Join-Path $PSScriptRoot "artifacts/dist/$taskVersion"
     # Build into a unique empty directory so stale outputs from older versions cannot enter an archive.
     $taskStage = Join-Path $PSScriptRoot ("artifacts/dist/staging-" + [guid]::NewGuid().ToString('N'))
