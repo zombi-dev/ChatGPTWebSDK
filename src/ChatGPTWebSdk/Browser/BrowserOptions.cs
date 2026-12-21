@@ -30,8 +30,9 @@ public class BrowserOptions
 
     internal void Validate(Uri origin)
     {
-        if (origin != new Uri("https://chatgpt.com/") && !(origin.IsLoopback && origin.Scheme is "http" or "https" &&
-            origin.UserInfo.Length == 0 && origin.PathAndQuery == "/" && origin.Fragment.Length == 0))
+        if (!origin.IsAbsoluteUri || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0 ||
+            origin.PathAndQuery != "/" || origin.Fragment.Length != 0 ||
+            !origin.IsLoopback && (origin.Scheme != "https" || origin.IdnHost != "chatgpt.com" || !origin.IsDefaultPort))
             throw new ArgumentException("Browser modes require https://chatgpt.com/ or a loopback test origin.");
         if (HeadlessTest && !origin.IsLoopback) throw new ArgumentException("Headless fixtures require loopback.");
         if (string.IsNullOrWhiteSpace(DriverPath) || ExecutablePath != null && !Path.IsPathFullyQualified(ExecutablePath) ||

@@ -12,7 +12,7 @@ internal sealed partial class BrowserWorkspace
         string route = uri.AbsolutePath;
         if (method != HttpMethod.Get || body != null || route.Contains('%') || !(route is "/backend-api/models" or "/backend-api/conversations" ||
             route.StartsWith("/backend-api/conversation/", StringComparison.Ordinal) ||
-            route.StartsWith("/backend-api/accounts/check", StringComparison.Ordinal) ||
+            route is "/backend-api/accounts/check" or "/backend-api/accounts/check/v4-2023-04-27" ||
             route.StartsWith("/backend-api/tbo/", StringComparison.Ordinal) || route == "/backend-api/tbo" ||
             route.StartsWith("/backend-api/messaging/rooms/", StringComparison.Ordinal)))
             throw new UnsupportedWebFeatureException("this operation in BrowserOnly mode");
