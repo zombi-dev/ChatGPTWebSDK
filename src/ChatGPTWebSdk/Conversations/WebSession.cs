@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using ChatGPTWebSdk.Accounts;
+using ChatGPTWebSdk.Compatibility;
 using ChatGPTWebSdk.Mcp;
 using ChatGPTWebSdk.Protocol;
 using ChatGPTWebSdk.Storage;
@@ -139,6 +140,22 @@ public sealed class WebConversation
         _session.Client.RegenerateAsync(Scope, model, ct);
     public ScopedTools Tools => new(_session.Client, Scope);
     public void SetMcp(McpScopeOptions? servers) => _session.Client.SetChatMcp(Scope, servers);
+
+    public Task<WebUploadedFile> UploadAsync(Stream data, WebFileUploadOptions options, CancellationToken ct = default) =>
+        new OpenAiWebAdapter(_session.Client).UploadOwnedFileAsync(Scope, data, options, ct);
+
+    public async Task DownloadAsync(string fileId, Stream destination, CancellationToken ct = default)
+    {
+        var client = _session.Client;
+        var state = await GetStateAsync(ct).ConfigureAwait(false);
+        if (!state.Responses.SelectMany(r => r.Assets).Any(a => a.FileId == fileId))
+            _ = await new OpenAiWebAdapter(client).GetOwnedFileAsync(Scope, fileId, ct).ConfigureAwait(false);
+        await client.Transport.DownloadFileAsync(Scope.AccountId, fileId, destination, ct).ConfigureAwait(false);
+    }
+
+    public Task<WebChatResult> SendAsync(WebInputMessage message, ModelInfo model, ReasoningEffort? effort = null,
+        McpScopeOptions? tools = null, CancellationToken ct = default) =>
+        _session.Client.SendAsync(Scope, Request(message, model, effort, tools), ct);
 
     public Task<WebChatResult> SendAsync(string text, ModelInfo model, ReasoningEffort? effort = null,
         McpScopeOptions? tools = null, CancellationToken ct = default) =>

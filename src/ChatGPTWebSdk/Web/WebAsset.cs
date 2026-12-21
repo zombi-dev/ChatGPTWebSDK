@@ -6,6 +6,7 @@ public sealed record WebAsset(string FileId, string AssetPointer, string MimeTyp
 }
 public sealed record WebUploadedFile(string Id, string Name, string MimeType, long SizeBytes, int Width = 0, int Height = 0)
 {
+    public override string ToString() => "WebUploadedFile";
     public string? Sha256 { get; init; }
     public string Purpose { get; init; } = "user_data";
     public long CreatedAt { get; init; }

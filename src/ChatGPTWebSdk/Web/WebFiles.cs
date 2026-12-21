@@ -25,18 +25,10 @@ public sealed partial class ChatGptWebTransport
         if (string.IsNullOrWhiteSpace(options.FileName) || options.FileName.Any(char.IsControl) || options.MaxBytes <= 0) throw new ArgumentException("Invalid upload options.");
         var mime = WebFileTypes.ResolveMimeType(options.FileName, options.MimeType);
         var useCase = WebFileTypes.UploadUseCase(mime);
-        // A bounded buffer supports non-seekable input and supplies the exact file_size required by the web endpoint.
-        using var buffer = new MemoryStream();
-        var bytes = new byte[81920];
-        int count;
-        while ((count = await content.ReadAsync(bytes, ct).ConfigureAwait(false)) != 0)
-        {
-            if (buffer.Length + count > options.MaxBytes) throw new ArgumentException("Upload exceeds MaxBytes.");
-            await buffer.WriteAsync(bytes.AsMemory(0, count), ct).ConfigureAwait(false);
-        }
+        using var source = await UploadSource.PrepareAsync(content, options.MaxBytes, ct).ConfigureAwait(false);
         var creationBody = new JsonObject
         {
-            ["file_name"] = options.FileName, ["file_size"] = buffer.Length, ["mime_type"] = mime,
+            ["file_name"] = options.FileName, ["file_size"] = source.Length, ["mime_type"] = mime,
             ["client_resolved_mime_type"] = mime, ["mime_resolution_source"] = "user_provided",
             ["use_case"] = useCase, ["store_in_library"] = options.StoreInLibrary,
             ["reset_rate_limits"] = false, ["supports_direct_azure_multipart"] = true,
@@ -54,7 +46,7 @@ public sealed partial class ChatGptWebTransport
             request.Headers.Add("x-ms-blob-type", "BlockBlob");
             request.Headers.Add("x-ms-version", "2020-04-08");
             request.Headers.Add("x-ms-blob-content-type", mime);
-            request.Content = new ByteArrayContent(buffer.GetBuffer(), 0, checked((int)buffer.Length));
+            request.Content = source.Content();
             request.Content.Headers.ContentType = new(mime);
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             await HttpProtocol.EnsureSuccessAsync(response, ct).ConfigureAwait(false);
@@ -84,7 +76,7 @@ public sealed partial class ChatGptWebTransport
             }
             if (!completed) throw new SdkException("Upload stream did not confirm processing completion. No automatic upload retry was attempted.", "web_file_processing_incomplete");
         }
-        return new(id, options.FileName, mime, buffer.Length, options.Width, options.Height) { Purpose = options.Purpose, CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+        return new(id, options.FileName, mime, source.Length, options.Width, options.Height) { Purpose = options.Purpose, CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
     }
 
     public Task<JsonNode> GetFileAsync(string account, string fileId, CancellationToken ct = default) =>

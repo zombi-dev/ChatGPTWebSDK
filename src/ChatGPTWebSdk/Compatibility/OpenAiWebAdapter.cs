@@ -301,15 +301,11 @@ public sealed class OpenAiWebAdapter(ChatGptWebClient client, IReadOnlyDictionar
         var mime = WebFileTypes.ResolveMimeType(options.FileName, options.MimeType);
         await using var lease = await client.Store.AcquireAsync(new(scope.AccountId, scope.UserId, "__sdk_files"), ct).ConfigureAwait(false);
         // File data is hashed for history resubmissions so the same attachment isn't uploaded on every turn.
-        using var data = new MemoryStream();
-        var buffer = new byte[81920]; int count;
-        while ((count = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-        { if (data.Length + count > options.MaxBytes) throw new ArgumentException("Upload exceeds MaxBytes."); await data.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false); }
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data.ToArray()));
+        using var source = await UploadSource.PrepareAsync(input, options.MaxBytes, ct).ConfigureAwait(false);
+        var hash = await source.HashAsync(ct).ConfigureAwait(false);
         var cached = lease.State.Files.Values.FirstOrDefault(f => f.Sha256 == hash && f.MimeType == mime && f.Purpose == options.Purpose && f.Name == options.FileName);
         if (cached is not null) return cached;
-        data.Position = 0;
-        var file = await client.Transport.UploadFileAsync(scope.AccountId, data, options, ct).ConfigureAwait(false) with { Sha256 = hash };
+        var file = await client.Transport.UploadFileAsync(scope.AccountId, source.Stream, options, ct).ConfigureAwait(false) with { Sha256 = hash };
         lease.State.Files[file.Id] = file;
         await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
         return file;
