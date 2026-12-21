@@ -37,7 +37,7 @@ using ChatGPTWebSdk.Conversations;
 var export = Environment.GetEnvironmentVariable("CHATGPT_WEB_AUTH")
     ?? throw new InvalidOperationException("Missing web session.");
 await using var web = WebSession.Connect(export, "alice");
-var available = await web.GetModelsAsync(ct);
+var available = await web.GetModelsAsync();
 ```
 
 The optional extension uses the signed-in session and copies a `cgweb1.` string to your clipboard. Base64url encoding provides no secrecy. It can contain a bearer token, HttpOnly cookies and account metadata. Clear clipboard history and any clipboard sync copies. Store the export in an OS secret manager. Only import a HAR you own and trust. See [capture handling](HAR_GUIDE.md).

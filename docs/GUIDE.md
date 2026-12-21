@@ -116,7 +116,7 @@ switch (code.Kind)
         var snapshot = await web.ReadShareAsync(input, ct);
         break;
     case ChatKind.Dot:
-        var room = await web.Dots.OpenAsync(input, ct);
+        var linkedRoom = await web.Dots.OpenAsync(input, ct);
         break;
 }
 ```
