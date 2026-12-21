@@ -33,7 +33,7 @@ This example uses the default account. If the original application used a named 
 
 ## Moving a redesigned chat
 
-Inspect `ConversationState.ConversationOrigin` when opening a remote conversation. Use a preset from `web.GetModelPickerAsync` when the origin is `tpp`. The session keeps the origin across turns and enforces the same choice for follow-ups. If a saved 1.x thread lacks origin metadata, refresh a linked chat with `ReconcileAsync` after checking for pending work. For a new binding, use `web.OpenAsync` and the [merged picker example](GUIDE.md#use-the-merged-chat-picker). The drop-in model string alone cannot describe a group, effort and service tier. Use the typed web client for that selection.
+Inspect `ConversationState.ConversationOrigin` when opening a remote conversation. Use a preset from `web.GetModelPickerAsync` when the origin is `tpp`. The session keeps the origin across turns and enforces the same choice for follow-ups. If a saved 1.x thread lacks origin metadata, call `RefreshAsync` on an idle linked chat to adopt its active remote branch. Reconcile uncertain work first. For a chat with locally mediated MCP history, use a fresh binding to read the remote branch separately. For a new binding, use `web.OpenAsync` and the [merged picker example](GUIDE.md#use-the-merged-chat-picker). The drop-in model string alone cannot describe a group, effort and service tier. Use the typed web client for that selection.
 
 ## Retry and privacy changes
 

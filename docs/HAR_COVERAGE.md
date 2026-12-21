@@ -17,6 +17,21 @@ The two December captures were inspected locally. No raw messages, user identifi
 
 See [verification](VERIFICATION.md) for the distinction between observed, fixture-tested and live requests.
 
+## Redesigned ChatGPT chats
+
+The third December 21 capture included 31 successful generation streams. Local parsing used only the authorized archive and synthetic requests to an in-process HTTP handler. Neither browser credentials nor message bodies are test fixtures in this repository.
+
+| Observed contract | 2.0 support |
+| --- | --- |
+| 25 merged-picker turns and six temporary turns | `GetModelPickerAsync`, account-specific model groups, per-effort tier options and append-only requests. Merged and regular conversation origins stay separate. Temporary chats use the regular model catalog. |
+| 21 ordinary SSE completions and 10 explicit handoffs | Direct streaming for ordinary replies. Handoffs use bounded same-branch history reads. The capture recorded WebSocket upgrades without message frames. No subscription or token stream is inferred from an upgrade. |
+| 61 full graph reads and 30 recent-turn windows | Owner-scoped linking, refresh, reconciliation and a separate `GetWindowAsync` view that excludes hidden messages, thoughts and tool recipients. Window cursors are informational. |
+| Conversation filters, project lists and sidebar previews | Offset-based account paging, independent project cursors, origin filters and typed summaries. Project rows are checked against the requested project. |
+| Revision checks, stream status, stars, archive and deletion | Read-only `GetEditRevisionAsync` and `GetStreamStatusAsync`, explicit `StarAsync`, `ArchiveAsync` and `DeleteAsync`. No revision-based replacement write was observed. |
+| Plan periods, daily breakdown, file storage usage | Preserve approximate flags, coverage, periods, units and storage limits. A failed balance-history request cannot establish a balance. |
+| Dot discovery | `web.Dots.ListAsync` lists profiles and primary status without opening rooms. Profile identity is verified again before binding. |
+| Background predictions, site instrumentation and private settings | No automatic suggestion requests, subscription changes, billing operations, personal settings changes or browser state import. An observed site request alone does not establish an SDK feature. |
+
 ## Original web capture
 
 The 2026-10-02 capture has 688 entries: 292 ChatGPT service requests, 362 frontend assets/telemetry requests, 10 Cloudflare browser resources and 24 external resources. Its 292 service requests normalize to the 55 operations below. The external signed upload PUT is supported by UploadFileAsync, which sends no ChatGPT authentication to the storage host. External image/static resources and preflight requests belong to browser resource loading. They are not independent SDK service operations.
