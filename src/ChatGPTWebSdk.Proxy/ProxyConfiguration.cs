@@ -14,7 +14,7 @@ public sealed class ProxyConfiguration
     public List<ProxyClient> Clients { get; init; } = [];
     public string SessionDirectory { get; init; } = ".sessions";
     public Dictionary<string, string> ModelAliases { get; init; } = [];
-    public bool IgnoreModelRestrictions { get; init; }
+    public bool IgnoreModelRestrictions { get; init; } = true;
     public McpConversationOptions Mcp { get; init; } = new();
     public static ProxyConfiguration Load()
     {

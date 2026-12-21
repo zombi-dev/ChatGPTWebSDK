@@ -165,7 +165,7 @@ public sealed class OpenAiWebAdapter(ChatGptWebClient client, IReadOnlyDictionar
         CheckFields(obj, ["effort"]);
         return ReasoningEffort(obj["effort"]?.GetValue<string>());
     }
-    private static string? ReasoningEffort(string? effort) => effort switch { null => null, "high" => "extended", _ => throw new UnsupportedWebFeatureException("reasoning effort " + effort) };
+    private static string? ReasoningEffort(string? effort) => effort switch { null => null, "high" => "extended", _ => new Accounts.ReasoningEffort(effort).Value };
 
     private string Model(JsonObject body)
     {

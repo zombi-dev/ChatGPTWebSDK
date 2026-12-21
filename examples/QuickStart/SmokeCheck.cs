@@ -14,13 +14,6 @@ namespace QuickStart;
 /// <summary>Exercises the same clients as the interactive example without logging credentials or model output.</summary>
 internal static class SmokeCheck
 {
-    private static readonly string[][] Families =
-    [
-        ["gpt-6", "gpt-6-thinking", "gpt-6-instant"],
-        ["gpt-5-6", "gpt-5-6-thinking", "gpt-5-6-instant", "gpt-5.6-sol-wm"],
-        ["gpt-5-5", "gpt-5-5-thinking", "gpt-5-5-instant", "gpt-5.5-wm"]
-    ];
-
     internal static async Task<JsonObject> RunAsync(string? authentication,
         HttpClient? http = null, WebEndpointProfile? endpoints = null, CancellationToken ct = default)
     {
@@ -61,7 +54,7 @@ internal static class SmokeCheck
             }
             catch (Exception ex)
             { SetFailure(report, ex); return report; }
-            var selected = Families.Select(f => f.FirstOrDefault(s => slugs.Contains(s) && runtime.Web.Transport.ModelPolicy.IsAllowed(s))).OfType<string>().ToArray();
+            var selected = slugs.Where(runtime.Web.Transport.ModelPolicy.IsAllowed).Take(2).ToArray();
             if (selected.Length == 0)
             { report["status"] = slugs.Length == 0 ? "blocked" : "failed"; report["code"] = slugs.Length == 0 ? "account_models_unavailable" : "no_supported_models"; return report; }
             foreach (var model in selected)
