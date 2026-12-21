@@ -1,12 +1,14 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using ChatGPTWebSdk.Accounts;
+using ChatGPTWebSdk.Browser;
+using ChatGPTWebSdk.Web;
 using ChatGPTWebSdk.Codex;
 using ChatGPTWebSdk.Conversations;
 using ChatGPTWebSdk.OpenAI;
 using ChatGPTWebSdk.Protocol;
 
-using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(args.FirstOrDefault() is "--hybrid" or "--browser" ? 20 : 3));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; deadline.Cancel(); };
 var ct = deadline.Token;
 try
@@ -53,6 +55,46 @@ try
                 Console.WriteLine($"Read {page.Items.Count} entries. No changes requested.");
             }
             break;
+        case "--confirm":
+            await using (var web = WebSession.Connect(Required("CHATGPT_WEB_AUTH"), WebExecutionMode.Hybrid))
+            {
+                Console.WriteLine("In a new regular ChatGPT chat, send the following line and wait for the answer.");
+                var prompt = "Reply only with SDK-" + Random.Shared.Next(10000, 100000);
+                Console.WriteLine(prompt);
+                Console.WriteLine("Enter the private chat URL. Do not share it publicly.");
+                var code = await Console.In.ReadLineAsync(ct) ?? throw new InvalidOperationException();
+                var reply = await web.Chat().ConfirmBrowserTurnAsync(code, prompt, ct: ct);
+                if (reply.Text.Trim() != prompt.Split(' ')[^1]) throw new InvalidOperationException();
+                Console.WriteLine("Verified the matching completed reply. No remote message was sent by the SDK.");
+            }
+            break;
+        case "--browser":
+        case "--hybrid":
+            var browser = new BrowserOptions
+            {
+                ExecutablePath = Environment.GetEnvironmentVariable("CHATGPT_WEB_BROWSER_BINARY"),
+                DriverPath = Environment.GetEnvironmentVariable("CHATGPT_WEB_DRIVER") ?? "chromedriver",
+                StageChanged = stage => Console.WriteLine($"Browser stage {stage}")
+            };
+            await using (var web = args[0] == "--browser" ? WebSession.Interactive(browser)
+                : WebSession.Connect(Required("CHATGPT_WEB_AUTH"), WebExecutionMode.Hybrid, browser))
+            {
+                var chat = web.Chat("interactive", new() { TemporaryChat = true });
+                var word = "SDK" + Random.Shared.Next(10000, 100000);
+                foreach (var prompt in new[] { "Respond with only " + word, "Repeat your previous word exactly." })
+                {
+                    string? final = null;
+                    int updates = 0;
+                    await foreach (var item in chat.StreamAsync(prompt, ct))
+                    {
+                        if (item.Update.Delta.Length > 0) updates++;
+                        if (item.Response != null) final = item.Response.Text;
+                    }
+                    if (final?.Trim() != word) throw new InvalidOperationException();
+                    Console.WriteLine($"Confirmed reply with {updates} text updates.");
+                }
+            }
+            break;
         case "--web":
             await using (var web = WebSession.Connect(Required("CHATGPT_WEB_AUTH")))
             {
@@ -78,7 +120,7 @@ try
             }
             break;
         default:
-            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --web or --api.");
+            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --web, --hybrid, --browser, --confirm or --api.");
             return 2;
     }
     return 0;
@@ -87,7 +129,8 @@ catch (Exception ex)
 {
     Console.Error.WriteLine(ex switch
     {
-        WebChallengeException => "The service requires interactive verification. No automatic resend.",
+        WebChallengeException e => $"Verification required at {e.Stage}. No automatic resend.",
+        BrowserInteractionException browser => $"Browser stopped at {browser.Stage} ({browser.Code}). {browser.Message}",
         OperationCanceledException => "Cancelled or timed out.",
         SdkException sdk => $"SDK error ({sdk.Code}).",
         _ => $"Example failed ({ex.GetType().Name}). Check configuration and connectivity."
