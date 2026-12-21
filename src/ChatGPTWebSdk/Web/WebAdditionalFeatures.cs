@@ -62,6 +62,9 @@ public sealed partial class ChatGptWebTransport
         CapturedOperations.SendJsonAsync(account, "GetConnectorPermissions", query: new Dictionary<string, string?> { ["scope"] = scope, ["include_permissions"] = Boolean(includePermissions) }, ct: ct);
     public Task<JsonNode?> GetModelsAsync(string account, WebModelQuery options, CancellationToken ct = default) =>
         CapturedOperations.SendJsonAsync(account, "GetModels", query: new Dictionary<string, string?> { ["iim"] = NullableBoolean(options.IncludeInactiveModels), ["include_icons"] = NullableBoolean(options.IncludeIcons), ["is_gizmo"] = NullableBoolean(options.IsGizmo) }, ct: ct);
+    public Task<JsonNode> GetMergedModelsAsync(string account, CancellationToken ct = default) =>
+        SendJsonAsync(account, HttpMethod.Get, _options.Endpoints.Models +
+            "?iim=false&include_icons=false&is_gizmo=false&merged=true", ct: ct);
     public Task<JsonNode?> GetAlternateModelsAsync(string account, bool? includeIcons = null, bool? includeInactiveModels = null, CancellationToken ct = default) =>
         CapturedOperations.SendJsonAsync(account, "GetAlternateModels", query: new Dictionary<string, string?> { ["iim"] = NullableBoolean(includeInactiveModels), ["include_icons"] = NullableBoolean(includeIcons) }, ct: ct);
     public Task<JsonNode?> GetPromptLibraryAsync(string account, string modelSlug, int limit = 4, bool useV2 = true, CancellationToken ct = default) =>

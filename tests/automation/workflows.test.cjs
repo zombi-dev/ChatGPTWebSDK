@@ -77,5 +77,5 @@ test('The monitor uses the browser-free example and public HTTP baseline', () =>
   assert(read('examples/QuickStart/SmokeCheck.cs').includes('Mode = ChatGPTWebMode.ApiOnly'));
   assert(read('.github/workflows/monitor.yml').includes('--smoke-test --report'));
   assert.equal(JSON.parse(read('tools/monitor/baseline.json')).uiSource, 'public');
-  assert(read('test.ps1').includes('passed -lt 1804'));
+  assert(read('test.ps1').includes('passed -lt 1806'));
 });

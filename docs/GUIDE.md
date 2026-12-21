@@ -219,7 +219,7 @@ Catch `SdkException` and inspect `Code`, `StatusCode` and `RetryAfter`. Handle `
 
 ## Use the merged chat picker
 
-The redesigned ChatGPT interface can offer a separate catalog for conversations with origin `tpp`. The available model, effort and service tier form one selection. Fetch them for the signed-in account. The following example expects the caller to pass the model ID, group ID and effort they chose from the picker.
+The redesigned ChatGPT interface can offer a separate catalog for conversations with origin `tpp`. The available model, effort and service tier form one selection. Fetch them for the signed-in account. `GetModelPickerAsync` requests the full merged catalog, including the `latest` group when offered. `GetTppModelPickerAsync` selects the narrower dedicated catalog explicitly. The following example expects the caller to pass the model ID, group ID and effort they chose from the picker.
 
 ```csharp
 using ChatGPTWebSdk.Accounts;

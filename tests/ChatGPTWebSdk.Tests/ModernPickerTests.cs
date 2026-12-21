@@ -31,7 +31,10 @@ public sealed class ModernPickerTests
     {
         using var http = new HttpClient(new RecordingHandler((req, _) =>
         {
-            Assert.Equal("/backend-api/tpp/models/", req.RequestUri!.AbsolutePath);
+            Assert.Equal("/backend-api/models", req.RequestUri!.AbsolutePath);
+            Assert.Contains("merged=true", req.RequestUri.Query);
+            Assert.Contains("is_gizmo=false", req.RequestUri.Query);
+            Assert.Contains("include_icons=false", req.RequestUri.Query);
             Assert.Contains("iim=false", req.RequestUri.Query);
             return Task.FromResult(FakeWebHandler.Json(Catalog()));
         }));
@@ -42,6 +45,33 @@ public sealed class ModernPickerTests
         Assert.Equal(2, catalog.Presets.Count);
         Assert.Equal("standard", catalog.Select("new-model").Effort);
         Assert.Null(catalog.Select("new-model", ReasoningEffort.Max).DefaultTier);
+    }
+
+    [Fact]
+    public async Task DedicatedPickerIsExplicitAndNeverAResponseFallback()
+    {
+        using var http = new HttpClient(new RecordingHandler((req, _) =>
+        {
+            Assert.Equal("/backend-api/tpp/models/", req.RequestUri!.AbsolutePath);
+            Assert.DoesNotContain("merged=", req.RequestUri.Query);
+            return Task.FromResult(FakeWebHandler.Json(Catalog()));
+        }));
+        await using var session = Session(http);
+        var picker = await session.GetTppModelPickerAsync();
+        Assert.Equal("current", picker.Select("new-model").GroupId);
+    }
+
+    [Fact]
+    public void LatestAndNumberedGroupsAreDistinctEvenForIdenticalEfforts()
+    {
+        var catalog = Catalog();
+        var latest = catalog["versions"]![0]!.DeepClone();
+        latest["id"] = "latest";
+        catalog["versions"]!.AsArray().Add(latest);
+        var picker = WebModelPicker.FromWeb(catalog);
+        Assert.Equal("latest", picker.Select("new-model", ReasoningEffort.Standard, "latest").GroupId);
+        Assert.Equal("current", picker.Select("new-model", ReasoningEffort.Standard, "current").GroupId);
+        Assert.Equal("preset_unavailable", Assert.Throws<SdkException>(() => picker.Select("new-model", ReasoningEffort.Standard)).Code);
     }
 
     [Theory]

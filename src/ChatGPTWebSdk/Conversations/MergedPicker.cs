@@ -9,6 +9,10 @@ public sealed partial class WebSession
 {
     /// <summary>Fetch the merged picker for the current account. This catalog is separate from GetModelsAsync.</summary>
     public async Task<WebModelPicker> GetModelPickerAsync(CancellationToken ct = default) =>
+        WebModelPicker.FromWeb(await Client.Transport.GetMergedModelsAsync(_owner.AccountId, ct).ConfigureAwait(false));
+
+    /// <summary>Fetch the narrower catalog for the dedicated TPP interface without switching automatically.</summary>
+    public async Task<WebModelPicker> GetTppModelPickerAsync(CancellationToken ct = default) =>
         WebModelPicker.FromWeb(await Client.Transport.GetAlternateModelsAsync(_owner.AccountId,
             includeIcons: false, includeInactiveModels: false, ct: ct).ConfigureAwait(false) ?? throw JsonFields.Invalid());
 }
