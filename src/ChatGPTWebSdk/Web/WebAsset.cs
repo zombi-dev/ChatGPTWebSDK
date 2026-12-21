@@ -1,6 +1,9 @@
 namespace ChatGPTWebSdk.Web;
 
-public sealed record WebAsset(string FileId, string AssetPointer, string MimeType, int Width, int Height, long SizeBytes);
+public sealed record WebAsset(string FileId, string AssetPointer, string MimeType, int Width, int Height, long SizeBytes)
+{
+    public override string ToString() => "WebAsset";
+}
 public sealed record WebUploadedFile(string Id, string Name, string MimeType, long SizeBytes, int Width = 0, int Height = 0)
 {
     public string? Sha256 { get; init; }

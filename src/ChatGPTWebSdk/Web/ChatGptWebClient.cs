@@ -34,11 +34,13 @@ public sealed class WebTurnRequest
 
 public sealed record WebChatResult(WebResponseRecord Response)
 {
+    public override string ToString() => "WebChatResult";
     public string Text => Response.Text;
     public Uri ConversationUrl => new("https://chatgpt.com/c/" + Uri.EscapeDataString(Response.ConversationId));
 }
 public sealed record WebChatEvent(WebStreamUpdate Update, WebResponseRecord? Response = null)
 {
+    public override string ToString() => "WebChatEvent";
     public required string ResponseId { get; init; }
     public required long CreatedAt { get; init; }
 }
@@ -434,6 +436,9 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
 
     private static void ImportBranch(ConversationState state, System.Text.Json.Nodes.JsonNode remote, string id)
     {
+        if (remote.Text("id") is string remoteId && remoteId != id ||
+            remote.Text("conversation_id") is string conversationId && conversationId != id)
+            throw new SdkException("Conversation identity did not match the requested chat.", "conversation_mismatch");
         var nodes = Branch(remote);
         if (remote["is_temporary_chat"]?.GetValue<bool>() == true && state.TemporaryChat != true)
             throw new SdkException("A temporary conversation cannot be imported into persistent history.", "conversation_mode_conflict", HttpStatusCode.Conflict);

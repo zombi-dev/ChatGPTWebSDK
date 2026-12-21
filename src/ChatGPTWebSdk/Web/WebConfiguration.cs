@@ -88,7 +88,10 @@ public sealed class WebClientOptions
     public int MaxEventCharacters { get; init; } = 4 * 1024 * 1024;
 }
 
-public sealed record WebRequestContext(string AccountId, JsonObject Body, JsonNode? Requirements);
+public sealed record WebRequestContext(string AccountId, JsonObject Body, JsonNode? Requirements)
+{
+    public override string ToString() => "WebRequestContext";
+}
 
 public interface IWebRequestHeaderProvider
 {

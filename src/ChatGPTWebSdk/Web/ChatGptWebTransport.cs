@@ -240,6 +240,7 @@ public sealed class WebTurnStream(HttpClient http, HttpRequestMessage request, i
 
 public sealed record WebInputMessage(string Id, string Role, string Text)
 {
+    public override string ToString() => "WebInputMessage";
     public JsonObject? Content { get; init; }
     public JsonObject? Metadata { get; init; }
     public static WebInputMessage User(string text) => new(Guid.NewGuid().ToString(), "user", text);

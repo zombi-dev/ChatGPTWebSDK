@@ -32,7 +32,10 @@ public interface IWebSentinelSessionProvider
     ValueTask<WebAuthorizedSession> GetSessionAsync(string accountId, WebCredentials credentials, JsonObject turnBody, CancellationToken ct = default);
 }
 
-public sealed record WebSentinelChallengeContext(string AccountId, JsonObject TurnBody, JsonNode Requirements);
+public sealed record WebSentinelChallengeContext(string AccountId, JsonObject TurnBody, JsonNode Requirements)
+{
+    public override string ToString() => "WebSentinelChallengeContext";
+}
 
 /// <summary>Supplies fresh, authorized challenge answers for the current prepare response.</summary>
 public interface IWebSentinelChallengeProvider

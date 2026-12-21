@@ -5,7 +5,10 @@ using ChatGPTWebSdk.Protocol;
 namespace ChatGPTWebSdk.Web;
 
 public sealed record WebStreamUpdate(string? ConversationId, string? MessageId, string Text, string Delta,
-    bool IsTextReplacement, bool Completed, JsonNode? Raw);
+    bool IsTextReplacement, bool Completed, JsonNode? Raw)
+{
+    public override string ToString() => "WebStreamUpdate";
+}
 
 /// <summary>Full-message SSE and JSON-pointer patch envelopes. Unknown data is retained and never interpreted as text.</summary>
 public sealed class WebStreamDecoder

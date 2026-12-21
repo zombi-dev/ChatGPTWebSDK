@@ -8,6 +8,7 @@ namespace ChatGPTWebSdk.Storage;
 
 public sealed record ConversationScope
 {
+    public override string ToString() => "ConversationScope";
     public string AccountId { get; }
     public string UserId { get; }
     public string ThreadId { get; }
@@ -22,12 +23,14 @@ public sealed record ConversationScope
 
 public sealed record StoredMessage(string Id, string Role, string Text)
 {
+    public override string ToString() => "StoredMessage";
     public System.Text.Json.Nodes.JsonObject? Content { get; init; }
     public System.Text.Json.Nodes.JsonObject? Metadata { get; init; }
 }
 public sealed record WebResponseRecord(string Id, string ConversationId, string MessageId, string Model, string Text,
     long CreatedAt, string? PreviousResponseId, IReadOnlyList<StoredMessage> Input)
 {
+    public override string ToString() => "WebResponseRecord";
     public IReadOnlyList<WebAsset> Assets { get; init; } = [];
 }
 

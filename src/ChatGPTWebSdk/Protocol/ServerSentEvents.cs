@@ -3,7 +3,10 @@ using System.Text;
 
 namespace ChatGPTWebSdk.Protocol;
 
-public sealed record ServerSentEvent(string Data, string? Event = null, string? Id = null);
+public sealed record ServerSentEvent(string Data, string? Event = null, string? Id = null)
+{
+    public override string ToString() => "ServerSentEvent";
+}
 
 public static class ServerSentEvents
 {
