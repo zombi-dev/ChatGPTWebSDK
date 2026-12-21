@@ -19,6 +19,10 @@ public sealed record DotOptions
 public sealed record DotProfile(string Id, string? DisplayName, string? RoomId, string? RootThreadId, bool Paused,
     bool AdminPaused, bool ModelPickerEnabled, string? ModelPreference, IReadOnlyList<ModelInfo> Models)
 {
+    public bool? ActivityReportsEnabled { get; init; }
+    public bool? CloudBrowserEnabled { get; init; }
+    public string? Status { get; init; }
+    public string? VoicePreference { get; init; }
     public override string ToString() => "DotProfile";
 }
 
@@ -57,7 +61,12 @@ public sealed class DotClient
             ? new ModelInfo(slug, slug, false, [], null, [], null) : ModelInfo.Parse(item)).ToArray();
         return new(id, raw.Text("display_name"), raw.Text("messaging_room_id"), raw.Text("active_root_thread_id"),
             raw.Number<bool>("is_paused") == true, raw.Number<bool>("is_admin_paused") == true,
-            raw.Number<bool>("model_picker_enabled") == true, raw.Text("model_preference"), models);
+            raw.Number<bool>("model_picker_enabled") == true, raw.Text("model_preference"), models)
+        {
+            ActivityReportsEnabled = raw.Number<bool>("activity_reports_enabled"),
+            CloudBrowserEnabled = raw.Number<bool>("cloud_browser_enabled"),
+            Status = raw.Text("status"), VoicePreference = raw.Text("voice_preference")
+        };
     }
 
     public async Task<DotConversation> OpenAsync(string id, CancellationToken ct = default) =>
@@ -70,7 +79,7 @@ public sealed class DotClient
     {
         if (profile.RoomId is null) throw new SdkException("This Dot has no messaging room.", "dot_room_unavailable");
         string room = JsonFields.Identifier(profile.RoomId);
-        var scope = new ConversationScope(_owner.AccountId, _owner.UserId, "dot-" + room);
+        var scope = new ConversationScope(_owner.AccountId, _owner.UserId, "__sdk_dot_" + room);
         var raw = await _session.Client.Transport.SendJsonAsync(scope.AccountId, HttpMethod.Get,
             "backend-api/messaging/rooms/" + room, ct: ct).ConfigureAwait(false);
         if (raw.Required("id") != room || raw.Text("aeon_id") is string other && other != profile.Id ||
@@ -80,6 +89,9 @@ public sealed class DotClient
         if (!members.Any(m => m.Text("aeon_id") == profile.Id && !string.IsNullOrWhiteSpace(m.Text("account_user_id"))))
             throw new SdkException("Could not confirm the Dot in this room.", "dot_membership_missing");
         await _session.Client.Store.ClaimRemoteConversationAsync(scope, "dot:" + room, ct).ConfigureAwait(false);
-        return new(_session, profile, scope, _options, members.Select(m => m.Required("account_user_id")).ToHashSet(StringComparer.Ordinal));
+        var settings = new DotRoomSettings(raw.Number<bool>("pinned"), raw.Number<bool>("should_auto_respond"),
+            raw.Text("user_messaging_state"), raw.Text("room_messaging_state"), raw["user_room_settings"].Text("notification_setting"),
+            DateTimeOffset.TryParse(raw.Text("last_read_at"), out var lastRead) ? lastRead : null);
+        return new(_session, profile, scope, _options, members.Select(m => m.Required("account_user_id")).ToHashSet(StringComparer.Ordinal), settings);
     }
 }

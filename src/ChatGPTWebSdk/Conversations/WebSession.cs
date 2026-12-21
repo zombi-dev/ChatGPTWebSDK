@@ -62,7 +62,9 @@ public sealed class WebSession : IAsyncDisposable
         UsageReport.WebAllowances(await Client.Transport.InitializeConversationAsync(_owner.AccountId, new(), ct).ConfigureAwait(false));
 
     public WebConversation Chat(string? thread = null, WebChatContext? context = null) =>
-        new(this, new(_owner.AccountId, _owner.UserId, thread ?? _owner.ThreadId), context ?? new());
+        (thread ?? _owner.ThreadId).StartsWith("__sdk_", StringComparison.Ordinal)
+            ? throw new ArgumentException("Reserved SDK thread name.", nameof(thread))
+            : new(this, new(_owner.AccountId, _owner.UserId, thread ?? _owner.ThreadId), context ?? new());
 
     public async Task<WebConversation> OpenAsync(string code, string? thread = null, CancellationToken ct = default)
     {

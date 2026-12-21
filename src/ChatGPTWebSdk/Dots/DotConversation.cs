@@ -32,20 +32,22 @@ public sealed record DotHeader(string? Text, bool Active)
 public sealed record DotPage<T>(IReadOnlyList<T> Items, string? Cursor);
 
 /// <summary>A verified Dot room. History and polling never mark messages as read.</summary>
-public sealed class DotConversation
+public sealed partial class DotConversation
 {
     private readonly WebSession _session;
     private readonly DotOptions _options;
     private readonly IReadOnlySet<string> _senders;
     private readonly string _room;
     private readonly string _profile;
+    public DotRoomSettings Settings { get; }
     public DotProfile Profile { get; }
     public ConversationScope Scope { get; }
     public bool HasSendAuthorization => _options.AuthorizeMessage is not null;
     public override string ToString() => "DotConversation";
 
-    internal DotConversation(WebSession session, DotProfile profile, ConversationScope scope, DotOptions options, IReadOnlySet<string> senders)
+    internal DotConversation(WebSession session, DotProfile profile, ConversationScope scope, DotOptions options, IReadOnlySet<string> senders, DotRoomSettings settings)
     {
+        Settings = settings;
         (_session, Profile, Scope, _options, _senders) = (session, profile, scope, options, senders);
         _room = "backend-api/messaging/rooms/" + profile.RoomId;
         _profile = "backend-api/tbo/" + profile.Id;
@@ -196,6 +198,7 @@ public sealed class DotConversation
     public async Task<DotHeader> GetActivityAsync(CancellationToken ct = default)
     {
         var raw = await Get(_profile + "/activity/header", ct).ConfigureAwait(false);
+        CheckRoom(raw);
         return new(raw.Text("text"), raw.Number<bool>("should_shimmer_dot_name") == true);
     }
 
