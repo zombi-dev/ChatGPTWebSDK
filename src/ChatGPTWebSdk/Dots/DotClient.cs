@@ -19,6 +19,8 @@ public sealed record DotOptions
 public sealed record DotProfile(string Id, string? DisplayName, string? RoomId, string? RootThreadId, bool Paused,
     bool AdminPaused, bool ModelPickerEnabled, string? ModelPreference, IReadOnlyList<ModelInfo> Models)
 {
+    public bool? IsPrimary { get; init; }
+    public bool? HasUserMessage { get; init; }
     public bool? ActivityReportsEnabled { get; init; }
     public bool? CloudBrowserEnabled { get; init; }
     public string? Status { get; init; }
@@ -51,10 +53,27 @@ public sealed class DotClient
     public Task<DotProfile> FindByThreadAsync(string threadId, CancellationToken ct = default) =>
         LookupAsync("by-thread/" + JsonFields.Identifier(threadId), null, ct);
 
+    /// <summary>List the account's Dots without fetching room previews or marking messages read.</summary>
+    public async Task<DotPage<DotProfile>> ListAsync(string? cursor = null, int limit = 10, CancellationToken ct = default)
+    {
+        if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
+        var path = $"backend-api/tbo?limit={limit}&include_room_preview=false";
+        if (cursor != null) path += "&cursor=" + Uri.EscapeDataString(cursor);
+        var page = await _session.Client.Transport.SendJsonAsync(_owner.AccountId, HttpMethod.Get, path, ct: ct).ConfigureAwait(false);
+        var next = page.Text("cursor");
+        if (next != null && next == cursor) throw new SdkException("Dot listing repeated a cursor.", "cursor_repeated");
+        return new(page.Rows("items").Select(row => ParseProfile(row ?? throw JsonFields.Invalid(), null)).ToArray(), next);
+    }
+
     private async Task<DotProfile> LookupAsync(string path, string? expectedId, CancellationToken ct)
     {
         var raw = await _session.Client.Transport.SendJsonAsync(_owner.AccountId, HttpMethod.Get,
             "backend-api/tbo/" + path, ct: ct).ConfigureAwait(false);
+        return ParseProfile(raw, expectedId);
+    }
+
+    private static DotProfile ParseProfile(JsonNode raw, string? expectedId)
+    {
         string id = JsonFields.Identifier(raw.Required("id"));
         if (expectedId != null && id != expectedId) throw JsonFields.Invalid();
         var models = (raw["model_options"] as JsonArray ?? []).Select(item => item is JsonValue value && value.TryGetValue<string>(out var slug)
@@ -63,6 +82,7 @@ public sealed class DotClient
             raw.Number<bool>("is_paused") == true, raw.Number<bool>("is_admin_paused") == true,
             raw.Number<bool>("model_picker_enabled") == true, raw.Text("model_preference"), models)
         {
+            IsPrimary = raw.Number<bool>("is_primary"), HasUserMessage = raw.Number<bool>("has_user_message"),
             ActivityReportsEnabled = raw.Number<bool>("activity_reports_enabled"),
             CloudBrowserEnabled = raw.Number<bool>("cloud_browser_enabled"),
             Status = raw.Text("status"), VoicePreference = raw.Text("voice_preference")
