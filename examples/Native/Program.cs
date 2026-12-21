@@ -35,6 +35,16 @@ try
                 Console.WriteLine($"Codex returned {count} models.");
             }
             break;
+        case "--discover":
+            await using (var web = WebSession.Connect(Required("CHATGPT_WEB_AUTH")))
+            {
+                var picker = await web.GetModelPickerAsync(ct);
+                var projects = await web.ListProjectsAsync(conversationsPerProject: 0, ct: ct);
+                var dots = await web.Dots.ListAsync(ct: ct);
+                Console.WriteLine($"Merged picker offers {picker.Presets.Count} choices across {picker.Models.Count} models.");
+                Console.WriteLine($"First pages contain {projects.Items.Count} projects and {dots.Items.Count} Dots.");
+            }
+            break;
         case "--dot":
             await using (var web = WebSession.Connect(Required("CHATGPT_WEB_AUTH")))
             {
@@ -68,7 +78,7 @@ try
             }
             break;
         default:
-            Console.Error.WriteLine("Choose --check, --codex-check, --dot, --web or --api.");
+            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --web or --api.");
             return 2;
     }
     return 0;
