@@ -14,6 +14,8 @@ public enum BrowserStage
 /// <summary>Settings for a visible, isolated browser owned by this client. No login data is imported or exported.</summary>
 public class BrowserOptions
 {
+    /// <summary>Allow the textual MCP manifest, calls and results to appear in the site's chat history.</summary>
+    public bool AllowVisibleMcp { get; init; }
     public string DriverPath { get; init; } = "chromedriver";
     public string? ExecutablePath { get; init; }
     public BrowserAcceleration Acceleration { get; init; } = BrowserAcceleration.Automatic;

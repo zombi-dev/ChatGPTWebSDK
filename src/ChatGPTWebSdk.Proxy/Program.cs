@@ -140,7 +140,9 @@ app.MapGet("/capabilities", () => Results.Json(new
     webMappings = config.ExecutionMode == WebExecutionMode.BrowserOnly
         ? new[] { "responses.create (text)", "responses.retrieve/delete/input_items (local)", "chat.completions.create (text)", "models.list/retrieve (session permitting)" }
         : new[] { "responses.create", "responses.retrieve/delete/input_items (local)", "chat.completions.create", "models.list/retrieve", "files.create/retrieve/list/content", "images.generate/edit (one image)", "conversations.create/retrieve/update/delete/items.list/items.retrieve", "conversation.link/rename/archive/delete/reconcile/edit/regenerate" },
-    mcp = new { configuredServers = config.Mcp.Servers.Count, transports = new[] { "stdio", "streamableHttp", "sse" }, automaticToolLoop = true, hiddenFromApplicationOutput = true },
+    mcp = new { configuredServers = config.Mcp.Servers.Count, transports = new[] { "stdio", "streamableHttp", "sse" }, automaticToolLoop = config.ExecutionMode != WebExecutionMode.BrowserOnly || config.Browser.AllowVisibleMcp,
+        visibleBrowserMcp = config.ExecutionMode is WebExecutionMode.Hybrid or WebExecutionMode.BrowserOnly && config.Browser.AllowVisibleMcp,
+        hiddenFromApplicationOutput = true },
     unsupportedBehavior = "Unmapped API operations and controls return 501. No platform API fallback or automatic generation/tool retry."
 
 }));

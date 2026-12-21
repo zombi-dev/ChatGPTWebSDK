@@ -186,25 +186,35 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
     }
 
     public Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, CancellationToken ct = default) =>
-        OpenTurnAsync(account, body, null, false, ct);
+        OpenTurnAsync(account, body, null, false, false, ct);
 
-    internal async Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, string? localFile, bool browserThread, CancellationToken ct)
+    internal async Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, string? localFile, bool browserThread, bool mcp, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         body["model"] = ModelPolicy.Resolve(body["model"]?.GetValue<string>() ?? "");
         if (Mode == WebExecutionMode.BrowserOnly || browserThread || localFile != null)
-            return OpenBrowserTurn(account, body, localFile);
+            return OpenBrowserTurn(account, body, localFile, mcp);
         try { return await OpenNativeTurnAsync(account, body, ct).ConfigureAwait(false); }
         catch (WebChallengeException e) when (Mode == WebExecutionMode.Hybrid && e.Stage == WebChallengeStage.Requirements)
         {
             // No conversation request was dispatched. The website owns the entire turn from here.
-            return OpenBrowserTurn(account, body, null);
+            return OpenBrowserTurn(account, body, null, mcp);
         }
     }
 
-    private WebTurnStream OpenBrowserTurn(string account, JsonObject body, string? file)
+    private WebTurnStream OpenBrowserTurn(string account, JsonObject body, string? file, bool mcp)
     {
         if (_browser == null) throw new UnsupportedWebFeatureException("browser-bound chat or local attachment in native mode");
+        if (mcp && !_options.Browser.AllowVisibleMcp)
+            throw new SdkException("The browser would display MCP instructions and results in chat history. Set BrowserOptions.AllowVisibleMcp only if this is acceptable.", "browser_mcp_consent_required");
+        if (mcp && body["messages"] is JsonArray { Count: 1 } items &&
+            items[0]?["metadata"] is JsonObject metadata &&
+            metadata.Text("sdk_mcp_kind") is "protocol_repair" or "tool_results")
+        {
+            // These controls apply only to native requests. UI visibility was explicitly authorized.
+            metadata.Remove("is_visually_hidden_from_conversation");
+            metadata.Remove("sdk_mcp_kind");
+        }
         return new(new BrowserTurn(_browser, account, body, file, _options.MaxEventCharacters));
     }
 

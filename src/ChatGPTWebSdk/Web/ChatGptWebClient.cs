@@ -246,7 +246,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         if (gizmo is not null) { body["gizmo_id"] = gizmo; body["conversation_mode"] = new JsonObject { ["kind"] = "gizmo_interaction", ["gizmo_id"] = gizmo }; }
         if (messages.Count > 1 && messages.Any(m => m.BrowserFile != null)) throw new UnsupportedWebFeatureException("multiple browser inputs");
         var file = messages.FirstOrDefault()?.BrowserFile;
-        using var turn = await transport.OpenTurnAsync(scope.AccountId, body, file, state.BrowserManaged, ct).ConfigureAwait(false);
+        using var turn = await transport.OpenTurnAsync(scope.AccountId, body, file, state.BrowserManaged, request.InternalMcpTurn, ct).ConfigureAwait(false);
         if (turn.UsesBrowser && request.Action != WebTurnAction.Append)
             throw new UnsupportedWebFeatureException("browser edits and regenerations");
         var previousGizmo = state.GizmoId;
@@ -279,7 +279,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
                 if (!hasEvent) break;
                 var item = events.Current;
                 var update = decoder.Decode(item);
-                if (turn.Browser?.UserMessageId is { } actualId && state.PendingMessages[0].Id != actualId)
+                if (turn.Browser?.UserMessageId is { } actualId && (!state.BrowserManaged || state.PendingMessages[0].Id != actualId))
                 {
                     state.PendingMessages[0] = state.PendingMessages[0] with { Id = actualId };
                     state.BrowserManaged = true;
