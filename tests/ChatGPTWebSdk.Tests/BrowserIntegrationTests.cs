@@ -3,6 +3,8 @@ using ChatGPTWebSdk.Accounts;
 using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.Conversations;
 using ChatGPTWebSdk.Protocol;
+using ChatGPTWebSdk.Dots;
+using ChatGPTWebSdk.Mcp;
 using ChatGPTWebSdk.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -52,15 +54,18 @@ public sealed class BrowserIntegrationTests
           document.querySelector('[data-testid=attachment]')?.remove();
           const user=document.createElement('div');
           user.dataset.messageAuthorRole='user';user.dataset.messageId='user-'+count;user.innerText=text;thread.append(user);
+          const nonce=text.match(/\[\[final:([0-9a-f]{24})\]\]/)?.[1];
           const article=document.createElement('article');
           article.innerHTML='<div data-message-author-role=assistant data-message-id="reply-'+count+'"><div class=markdown>Hello</div></div><button data-testid=stop-button>Stop</button>';
           thread.append(article);
           const stop=article.querySelector('button');
+          if (nonce) article.querySelector('.markdown').textContent='';
           stop.onclick=()=>{fetch('/stopped',{method:'POST'});stop.remove();};
           if(text==='slow')return;
           if(text==='broken'){article.insertAdjacentHTML('beforeend','<div role=alert>private error</div>');return;}
           setTimeout(()=>{
-            article.querySelector('.markdown').textContent='Hello '+count+(file?' with '+file.size+' bytes':'');
+            const tool='[[mcp:'+nonce+']]'+JSON.stringify([{id:'one',server:'calculator',name:'add',arguments:{a:2,b:3}}])+'[[/mcp:'+nonce+']]';
+            article.querySelector('.markdown').textContent=nonce ? (count===1 ? tool : '[[final:'+nonce+']]5') : 'Hello '+count+(file?' with '+file.size+' bytes':'');
             stop.remove();
             article.insertAdjacentHTML('beforeend','<button data-testid=copy-turn-action-button>Copy</button>');
           },450);
@@ -193,21 +198,59 @@ public sealed class BrowserIntegrationTests
         Assert.False((await chat.GetStateAsync()).RequiresReconciliation);
     }
 
+    [BrowserFact]
+    public async Task BrowserMcpRequiresConsentAndKeepsToolOutputOutOfClientText()
+    {
+        await using var server = await StartSiteAsync(Page);
+        using var native = new HttpClient(new NoNativeRequests());
+        var calculator = new McpBridgeTests.Server();
+        var tools = new McpScopeOptions { Servers = [new() { Label = "calculator", Client = calculator }] };
+        await using (var disabled = Create(server, native))
+        {
+            var e = await Assert.ThrowsAsync<SdkException>(() => disabled.Chat().SendAsync("add", WebConversation.Automatic, tools: tools));
+            Assert.Equal("browser_mcp_consent_required", e.Code);
+            Assert.Empty(calculator.Calls);
+        }
+        await using var session = Create(server, native, allowVisibleMcp: true);
+        var reply = await session.Chat().SendAsync("Add 2 and 3", WebConversation.Automatic, tools: tools);
+        Assert.Equal("5", reply.Text);
+        Assert.Single(calculator.Calls);
+    }
+
+    [BrowserFact]
+    public async Task BrowserReadsDotRoomWithoutCallingNativeSendAuthorization()
+    {
+        await using var server = await StartSiteAsync(Page);
+        using var native = new HttpClient(new NoNativeRequests());
+        await using var session = Create(server, native, dots: new() { AuthorizeMessage = (_, _, _) => throw new InvalidOperationException() });
+        var profile = Assert.Single((await session.Dots.ListAsync()).Items);
+        var room = await session.Dots.OpenAsync(profile.Id);
+        Assert.False(room.HasSendAuthorization);
+        var entry = Assert.Single((await room.GetPageAsync()).Items);
+        Assert.Equal(DotAuthor.Dot, entry.Author);
+        Assert.Equal("example", entry.Text);
+        await Assert.ThrowsAsync<UnsupportedWebFeatureException>(() => room.SendAsync("no send"));
+        var items = new List<ConversationSummary>();
+        await foreach (var chat in session.ListAccountChatsAsync()) items.Add(chat);
+        Assert.Equal("demo", Assert.Single(items).Id);
+    }
+
     private sealed class NoNativeRequests : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A browser-only request reached the native backend.");
     }
 
-    private static WebSession Create(WebApplication server, HttpClient http, Action<BrowserStage>? progress = null) =>
+    private static WebSession Create(WebApplication server, HttpClient http, Action<BrowserStage>? progress = null,
+        bool allowVisibleMcp = false, DotOptions? dots = null) =>
         new(new StaticWebCredentialProvider("other", new()), new("demo", "person"), new()
         {
             Mode = WebExecutionMode.BrowserOnly,
             BaseUri = new(server.Urls.Single() + "/"),
-            Browser = new() { HeadlessTest = true, Timeout = TimeSpan.FromSeconds(10), ResponseTimeout = TimeSpan.FromSeconds(10),
+            Browser = new() { AllowVisibleMcp = allowVisibleMcp, HeadlessTest = true, Timeout = TimeSpan.FromSeconds(10), ResponseTimeout = TimeSpan.FromSeconds(10),
                 ExecutablePath = Environment.GetEnvironmentVariable("CHATGPT_WEB_TEST_BINARY"),
                 PollInterval = TimeSpan.FromMilliseconds(70), StageChanged = progress }
-        }, http: http);
+        }, http: http, dots: dots);
 
     private static async Task<WebApplication> StartSiteAsync(string html, TaskCompletionSource? stopped = null)
     {
@@ -217,6 +260,16 @@ public sealed class BrowserIntegrationTests
         var app = builder.Build();
         app.MapGet("/", () => Results.Content(html, "text/html"));
         app.MapGet("/backend-api/models", () => Results.Json(new { models = new[] { new { slug = "beta", thinking_efforts = new[] { "high" } } } }));
+        var dot = new { id = "dot~id", messaging_room_id = "room" };
+        app.MapGet("/backend-api/tbo", () => Results.Json(new { items = new[] { dot } }));
+        app.MapGet("/backend-api/tbo/dot~id", () => Results.Json(dot));
+        app.MapGet("/backend-api/messaging/rooms/room", () => Results.Json(new { id = "room", aeon_id = dot.id,
+            membership_status = "active", members = new[] { new { account_user_id = "bot", aeon_id = dot.id } } }));
+        app.MapGet("/backend-api/messaging/rooms/room/messages", () => Results.Json(new
+        {
+            items = new[] { new { id = "item", role = "user", account_user_id = "bot", created_at = "2026-01-01T12:00:00Z", content = new { text = "example" } } }
+        }));
+        app.MapGet("/backend-api/conversations", () => Results.Json(new { items = new[] { new { id = "demo" } }, total = 1 }));
         app.MapPost("/stopped", () => { stopped?.TrySetResult(); return Results.Ok(); });
         await app.StartAsync();
         return app;
