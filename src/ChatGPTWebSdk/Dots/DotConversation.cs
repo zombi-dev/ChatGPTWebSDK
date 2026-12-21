@@ -53,7 +53,7 @@ public sealed partial class DotConversation
     public DotRoomSettings Settings { get; }
     public DotProfile Profile { get; }
     public ConversationScope Scope { get; }
-    public bool HasSendAuthorization => _options.AuthorizeMessage is not null;
+    public bool HasSendAuthorization => _session.Mode != Web.WebExecutionMode.BrowserOnly && _options.AuthorizeMessage is not null;
     public override string ToString() => "DotConversation";
 
     internal DotConversation(WebSession session, DotProfile profile, ConversationScope scope, DotOptions options, IReadOnlySet<string> senders, DotRoomSettings settings)
@@ -161,6 +161,8 @@ public sealed partial class DotConversation
     {
         if (string.IsNullOrWhiteSpace(text) || requestId == Guid.Empty) throw new ArgumentException("Provide text and a nonempty request identifier.");
         if (Profile.Paused || Profile.AdminPaused) throw new SdkException("The Dot is paused.", "dot_paused");
+        if (_session.Mode == Web.WebExecutionMode.BrowserOnly)
+            throw new UnsupportedWebFeatureException("Dot sends in BrowserOnly mode");
         var authorize = _options.AuthorizeMessage ?? throw new WebChallengeException("Dot message authorization");
         var id = requestId ?? Guid.NewGuid();
         var client = _session.Client;

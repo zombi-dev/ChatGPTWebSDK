@@ -39,6 +39,9 @@ public sealed class WebCapturedOperationsClient(ChatGptWebTransport transport)
     {
         var operation = GetOperation(operationId);
         if (operation.ResponseKind != WebResponseKind.Json) throw new ArgumentException("Use SendAsync for binary content or StreamAsync for server-sent events.", nameof(operationId));
+        if (transport.Mode == WebExecutionMode.BrowserOnly && operation.Method == "GET" && body == null &&
+            operationId is "GetModels" or "GetAlternateModels" or "GetConversationTurns" or "ListConversations")
+            return await transport.SendJsonAsync(account, HttpMethod.Get, Path(operation, parameters, query), ct: ct).ConfigureAwait(false);
         using var response = await SendAsync(account, operationId, parameters, query, body, ct).ConfigureAwait(false);
         return await HttpProtocol.ReadNullableJsonAsync(response, ct).ConfigureAwait(false);
     }
