@@ -60,3 +60,8 @@ The drop-in `ChatGPTWebSdk.OpenAI` package exposes the same `ChatGPTOfficial` he
 Switch clients between requests. Conversation IDs and `previous_response_id` values belong to their original backend and cannot be moved between them. For a transition, explicitly supply selected messages through the new backend's supported input contract; never retry an uncertain send on another method. API keys and ChatGPT subscriptions have separate authentication and billing.
 
 See [OAuth setup and limits](OAUTH.md), [MCP configuration](MCP.md), and the [official SDK documentation](https://github.com/openai/openai-dotnet).
+
+
+## Web execution in 2.0
+
+`ChatGPTWebRuntimeOptions.Mode` defaults to `ChatGPTWebMode.ApiOnly`. Choose `Hybrid` with `Credentials` or call `ChatGPTWeb.InitializeBrowser()` for BrowserOnly. `runtime.Session()` exposes the same underlying account, mode and conversation bindings. Keep one trusted user per browser runtime. The official platform backend remains independent. See [browser setup](BROWSER.md).

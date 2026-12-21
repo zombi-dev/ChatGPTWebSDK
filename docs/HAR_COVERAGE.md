@@ -11,7 +11,7 @@ The two December captures were inspected locally. No raw messages, user identifi
 | Message pages, replies, file metadata, choice prompts, selections, tombstones | `GetPageAsync`, `GetHistoryAsync`, `WatchAsync`, `DownloadAsync` and typed option picker fields. Existing selections do not establish a write contract. |
 | Text submission and acknowledgement, read receipts | `SendAsync` requires separate per-request authorization. Request IDs support `ReconcileAsync`. `MarkReadAsync` is explicit. No outgoing attachment evidence. |
 | Activity header, topics, threads, email and Slack | Read status, activity and thread pages. Optional header API distinguishes an observed 404 from a transport failure. No connection changes. |
-| Room live readiness and browser activity cursor | SSE readiness, unknown type notifications and NDJSON cursor observations. The host SDK controls no browser. Token streaming of a Dot answer was not established. |
+| Room live readiness and browser activity cursor | SSE readiness, unknown type notifications and NDJSON cursor observations. Dot activity observation gives the host no control over a Dot’s browser. Token streaming of a Dot answer was not established. |
 | Responding heartbeat and preparation | No automatic presence claims or replay of UI coordination requests. Do not reuse capture values to authorize writes. |
 | Private site assets, telemetry and unrelated account routes | Excluded from SDK behavior. Access is limited to the selected backend and explicit operations. |
 

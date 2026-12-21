@@ -4,16 +4,16 @@ Upgrade the core SDK and your chosen integration together. Back up private sessi
 
 | 1.x usage | 2.0 change |
 | --- | --- |
-| `ChatGPTWebSdk.Browser`, `Hybrid`, `BrowserOnly`, browser launch settings or browser bundles | Remove these. The SDK uses managed HTTP and has no browser driver. Use `ChatGPTWebMode.ApiOnly` or an explicit platform or Codex client. |
-| Local challenge solver or browser fallback | Removed. A service challenge raises `WebChallengeException`. Use only credentials authorized for that request. The SDK never attempts automatic interactive verification. |
-| `ExternalApi`, legacy numeric mode 0 | Remains accepted. Both web modes share the same native transport. Explicit provider hooks are available in either mode. Reconfigure saved browser modes instead of casting their old numeric values. |
-| `WarmUpAsync` | Performs a model read in `ApiOnly` mode. It cannot preauthorize generation. |
+| Browser package and modes | Browser settings now live in the core package under `ChatGPTWebSdk.Browser`. Use `WebExecutionMode` in the core and `ChatGPTWebMode` in either OpenAI integration. `Hybrid` (1), `BrowserOnly` (2) and the default `ApiOnly` (3) retain their numeric values. See [browser setup](BROWSER.md). |
+| Challenge handling | The native client reports `WebChallengeException` with a stage. Hybrid can use an ordinary interactive turn when verification is requested before submission. The former challenge solver, interception and token reuse are removed. |
+| `ExternalApi` (0) | Retained for native integrations with application-provided authorization. Native mode never launches a browser. |
+| `WarmUpAsync` | Reads the model catalog in ApiOnly. In Hybrid it also opens the interactive session. In BrowserOnly it waits for a signed-in profile. No prompt is sent. |
 | `ChatGPTWeb.Initialize` and `CreateClient` | Still supported for the OpenAI integrations. Prefer an owned `WebSession` for a service with multiple users. `runtime.Session()` exposes the same web store. |
 | `ChatGPTWebSdk.Native` | Retains official OpenAI 2.14.0 with ClientModel 1.15.x. The alternative replacement package provides its own OpenAI assembly. Never load both. |
 | Default family restrictions | Session, proxy and runtime clients accept advertised models by default. Legacy low-level policy remains selectable with `IgnoreModelRestrictions = false`. Availability and allowed effort values come from the service. |
 | Codex OAuth chat replay | Still available. Use `CodexClient` for real CLI threads, persisted goals and native Codex MCP. OAuth replay IDs cannot be resumed as CLI thread IDs. |
 | Prompt-based MCP | Still supported for web chats. Prefer `chat.Tools` for direct calls or `ApiTurn.Tools` for platform-native remote MCP. A Dot never runs tools based on message text. Standalone clients enforce allowlists and deny tools requiring an approval callback. |
-| Proxy `httpDriver` or `browser` settings | Use `dotNet` and remove browser settings. Non-loopback connections require HTTPS. |
+| Proxy `httpDriver` and `browser` | Use `dotNet` with `mode` set to `apiOnly`, `hybrid`, `browserOnly` or `externalApi`. Interactive modes require one trusted client. Use `browser.driverPath` and optionally `browser.executablePath`. Remote debugging, profile import, browser bundles, headless live operation and challenge retries are removed. |
 | Per-platform downloads | One managed DLL archive, one proxy archive and three NuGet packages. QuickStart is in the DLL archive. Optional extensions are separate. |
 
 ## Move one chat

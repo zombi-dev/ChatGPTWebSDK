@@ -12,7 +12,7 @@ This was designed by zombi.dev and made with GPT 6.1 Sol (max). This means it is
 
 **Optional for ChatGPT web and Dots.** Choose [Chromium ZIP](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-chromium-2.0.0.zip), [Firefox XPI](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-firefox-2.0.0.xpi) or [Firefox ZIP](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-firefox-2.0.0.zip) from the 2.0 release. See [installation and private storage](docs/AUTHENTICATION.md). The Firefox package is unsigned.
 
-The extension copies a **session credential** on click. Keep it in a secret manager. Never paste it into a chat, issue or source file. Skip this step for the OpenAI platform or Codex CLI.
+The extension copies a **session credential** on click. Keep it in a secret manager. Never paste it into a chat, issue or source file. Skip this step for BrowserOnly, the OpenAI platform or Codex CLI.
 
 ## 2. Download the library
 
@@ -62,7 +62,7 @@ catch (WebChallengeException)
 }
 ```
 
-The next `chat.SendAsync` appends to the same conversation. Pass a `FileConversationStore` to persist a binding across restarts. Web endpoints are unofficial. The SDK reports verification requirements and never launches a browser, solves a challenge or retries an uncertain write.
+The next `chat.SendAsync` appends to the same conversation. Pass a `FileConversationStore` to persist a binding across restarts. Web endpoints are unofficial. The default `ApiOnly` mode reports verification requirements without starting a browser. The SDK never solves a challenge or retries an uncertain write.
 
 ### OpenAI platform with streaming
 
@@ -83,7 +83,11 @@ Run `dotnet run --project examples/Native -- --check` in a source checkout for a
 
 ## What changed in 2.0
 
-**The SDK uses managed HTTP, SSE, WebSockets and explicit stdio clients.** Browser drivers and the browser package have been removed. Start with the [migration guide](docs/MIGRATION.md) for changes to authentication, package references, state and model selection.
+**Choose your execution mode.** `ApiOnly` uses native C# networking by default. `WebSession.Connect(export, WebExecutionMode.Hybrid)` keeps native reads and allows interactive turns. `WebSession.Interactive()` selects `BrowserOnly` and prompts for sign-in on first use. Both interactive modes use a visible local Chromium browser and matching ChromeDriver. See [setup and examples](docs/BROWSER.md).
+
+**Live testing** confirmed Codex generation, streaming, follow-ups, an image and interruption. The SDK verified a user-submitted web reply through private history. The service still required verification for automated ChatGPT generation. See [test coverage and limitations](docs/VERIFICATION.md).
+
+The SDK uses managed HTTP, SSE, WebSockets and explicit stdio clients. Start with the [migration guide](docs/MIGRATION.md) for changes to authentication, package references, state and model selection.
 
 | Task | Where to start |
 | --- | --- |

@@ -6,10 +6,12 @@ Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean 
 
 | Surface | Evidence | Boundary |
 | --- | --- | --- |
-| ChatGPT | Authorized read-only discovery of models, default and explicit workspace plans and Codex usage windows | A live temporary-chat attempt required service verification before message submission. No successful live generation or edit is claimed for this version. |
+| ChatGPT ApiOnly | A current session returned HTTP 200 for account, 31 regular models, Dot list and requirements. The requirements response requested Turnstile, proof of work and the observer check. | `WebChallengeException` occurred before the conversation write. No automatic web generation, edit or upload was confirmed. |
+| BrowserOnly | Real local Chromium against a loopback page tested signed-in detection, streaming, two turns, attachment selection, model and effort changes, temporary chats, failures and cancellation. Live Chromium reached the signed-in composer and then verification on temporary navigation. | The service did not allow the automated temporary turn to proceed. No browser generation is claimed. |
+| Hybrid | Native-first routing, preflight handoff, account confirmation and single-submit guards were tested locally. A private link from an ordinary browser was checked with authorized live history. `ConfirmBrowserTurnAsync` confirmed exactly one user-submitted synthetic prompt, its finished reply and the returned model. | The user submitted the live prompt. This is a read-back test. WebDriver generation and browser-based MCP remain unverified against ChatGPT. |
 | Redesigned chats | Authorized read-only picker, filtered list, remote graph, turn window, stream status, edit revision, Dot discovery, project sidebar, project pages and a second cursor page. Plan history, daily usage and file storage reads succeeded. | No live star, archive, deletion or merged message submission. The result of an individual read applies to the account tested. |
 | Dots | Live profile by ID and thread, verified room, first page, topics and thread list. A missing activity header returned HTTP 404. Two private captures were reduced to synthetic response shapes for local replay of 12 pages with 384 message entries, including overlap, and a send acknowledgement. | Sending, read receipts, attachment retrieval and streams use fixture coverage. No live Dot mutation was performed. A replayed page count is not a unique message count. |
-| Codex | CLI 0.179.0 app-server handshake, account discovery, usage, model and effort catalogs, thread reads and a turn page | Goal transitions, interruptions, permissions, native tool calls and interleaved replies are exercised with a protocol peer. No live goal or thread changes were requested. |
+| Codex | CLI app-server handshake, account, usage, model and effort catalogs and thread reads. A fresh ephemeral thread using the advertised default and low effort streamed a random word, recalled it, identified a red image and reported interruption of turn four. | This validates the Codex backend. Goal transitions, permissions and native tool calls use a protocol peer. |
 | OpenAI platform | Local HTTP fixtures and a real loopback WebSocket exchange with fragmented responses, reuse, failure and replay handling | No billable platform key was used. Hosted responses, remote MCP, background cancellation and resumption still need a live acceptance run. |
 | Accounts | Synthetic Free, Plus, Pro and variant responses, unknown plans, disabled models and missing limits | One authorized web session and the installed Codex login were available. No claim of live acceptance for each tier. |
 | MCP | Local HTTP, real stdio test server, tools, scoped policy, malformed arguments, approvals, pending outcomes and duplicate IDs | An arbitrary third-party server can have additional authentication and transport requirements. |
@@ -35,6 +37,12 @@ dotnet run --project examples/Native -- --dot
 The first command is offline. The second starts your signed-in Codex CLI and reads available models. The third uses `CHATGPT_WEB_AUTH` to count available merged choices and the first project and Dot pages. The last requires `CHATGPT_WEB_AUTH` and `CHATGPT_DOT_URL` and reads a room without sending a message or a read receipt. Supply secrets privately.
 
 `--web` submits a temporary test prompt if the service permits it. `--api` submits a platform request using `OPENAI_API_KEY` and `OPENAI_MODEL` and can incur charges. Choose those flags only for an authorized account. Confirm any uncertain result before starting a new test.
+
+## Browser checks
+
+Linux CI sets `CHATGPT_WEB_TEST_BROWSER=1` with matching Chrome and ChromeDriver on PATH. For local Chromium, set `CHATGPT_WEB_TEST_BINARY` to its absolute path. Run `dotnet test tests/ChatGPTWebSdk.Tests -c Release --filter FullyQualifiedName~BrowserIntegrationTests`. These tests use a real headless browser restricted to a local fixture and no sign-in. Without the opt-in they are skipped. The live path is always visible.
+
+Run `dotnet run --project examples/Native -- --browser` for an interactive temporary chat or `--hybrid` with a private web export. `--confirm` reads one regular turn you submitted yourself and requires a private chat URL. The examples use synthetic prompts, avoid printing private text and never create a public share.
 
 ## Release checks
 

@@ -12,7 +12,7 @@ The examples use .NET 8, C# 12, implicit usings and a caller-owned `Cancellation
 | `CodexClient` | Installed and signed-in Codex CLI | App-server threads, turns and goals |
 | `ChatGPTCodex` | Explicit OAuth session | Bounded local replay via [OAuth](OAUTH.md) |
 
-Never transfer an ID, model choice or credential between these services. ChatGPT subscriptions and platform billing are independent. The web protocols are unofficial and can change. The SDK never opens a browser or silently switches backend.
+Never transfer an ID, model choice or credential between these services. ChatGPT subscriptions and platform billing are independent. The web protocols are unofficial and can change. The default `ApiOnly` client uses managed HTTP. [Hybrid and BrowserOnly](BROWSER.md) opt into a visible browser. The SDK never silently switches backends.
 
 ## Send a platform request
 

@@ -46,4 +46,8 @@ An application can supply `WebCredentials` and `StaticWebCredentialProvider` ins
 
 ## Service verification
 
-`ApiOnly` uses managed HTTP. `WarmUpAsync` on the compatibility runtime checks the authenticated model endpoint. It never generates a message or guarantees that the next request will be authorized. `ExternalApi` retains application-provided authorization hooks. No browser, challenge solver or captured response replay is included. When verification is required, handle `WebChallengeException` or the mapped status in the compatibility client. Do not repeatedly retry protected requests. A Dot write requires an authorized `DotOptions.AuthorizeMessage` provider. See the [backend guide](GUIDE.md).
+`ApiOnly` uses managed HTTP by default. `ExternalApi` retains application-provided authorization hooks. `WarmUpAsync` checks the model catalog in ApiOnly. Successful discovery does not preauthorize a future turn. Inspect `WebChallengeException.Stage` and `RequiredChallenges`. An HTTP 401, a service verification requirement and a rate limit have different recovery paths.
+
+`BrowserOnly` uses a new visible session. No private export or extension is required. `Hybrid` uses web credentials for native calls and asks you to sign in and confirm the matching account when switching to the browser. Complete verification yourself in the browser. The SDK does not collect challenge answers or retry an uncertain write. If an automated session is refused, `ConfirmBrowserTurnAsync` can read back a turn submitted by the user in an ordinary browser. See [execution modes](BROWSER.md).
+
+A Dot write requires separate authorization through `DotOptions.AuthorizeMessage`. A browser login does not grant that permission. See the [backend guide](GUIDE.md).
