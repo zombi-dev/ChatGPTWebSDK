@@ -152,6 +152,36 @@ public sealed class DotSessionTests
         await Assert.ThrowsAnyAsync<SdkException>(() => bob.Dots.OpenAsync("dot~id"));
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task PickerRepliesAreTypedAndDeletedChoicesStayPrivate(bool deleted)
+    {
+        var prompt = Rooms.Message("prompt", deleted: deleted);
+        prompt["message_metadata"] = JsonFields.Parse("""{"option_picker":{"options":["sensitive","two"]}}""");
+        var reply = Rooms.Message("reply", "person", deleted);
+        reply["message_metadata"] = JsonFields.Parse("""{"option_picker":{"selection":1}}""");
+        using var http = new HttpClient(new Rooms { Page = (_,_) => Rooms.Batch(prompt, reply) });
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        var page = await room.GetPageAsync();
+        Assert.Equal(!deleted, page.Items[0].HasOptionPicker);
+        Assert.Equal(deleted ? null : "sensitive", page.Items[0].OptionPicker?.Options.First());
+        Assert.Equal(deleted ? null : (int?)1, page.Items[1].OptionPicker?.Selection);
+        Assert.DoesNotContain("sensitive", page.Items[0].OptionPicker?.ToString() ?? "");
+        Assert.DoesNotContain("prompt", page.ToString());
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task RejectCrossRoomMessages(bool envelope)
+    {
+        var row = Rooms.Message("test");
+        var page = Rooms.Batch(row);
+        (envelope ? page : row)["room_id"] = "someone-else";
+        using var http = new HttpClient(new Rooms { Page = (_,_) => page });
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        Assert.Equal("dot_room_mismatch", (await Assert.ThrowsAsync<SdkException>(() => room.GetPageAsync())).Code);
+    }
+
     [Fact]
     public async Task WatchCanCatchUpAndReportsEditsAndDeletions()
     {
@@ -214,7 +244,9 @@ public sealed class DotSessionTests
             var accepted = Rooms.Message("accepted", "person");
             accepted["request_id"] = id.ToString();
             fixture.Page = (query,_) => query.Contains("before=") ? Rooms.Batch() : Rooms.Batch(accepted);
+            int reads = fixture.Reads;
             Assert.Equal(id, (await room.ReconcileAsync())!.RequestId);
+            Assert.Equal(reads + 1, fixture.Reads);
         }
         else Assert.Equal(id, (await room.SendAsync("hello", id)).RequestId);
         Assert.Null(await room.ReconcileAsync());

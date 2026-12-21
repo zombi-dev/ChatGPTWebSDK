@@ -14,13 +14,21 @@ public sealed record DotFile(string Id, string? Name, string? MimeType, int? Wid
 {
     public override string ToString() => "DotFile";
 }
+public sealed record DotOptionPicker(IReadOnlyList<string> Options, int? Selection)
+{
+    public override string ToString() => "DotOptionPicker";
+}
 public sealed record DotMessage(string Id, DotAuthor Author, string? Text, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, bool Deleted, IReadOnlyList<DotFile> Files, string? ReplyTo, Guid? RequestId,
     bool HasBrowserActivity, bool HasOptionPicker)
 {
+    public DotOptionPicker? OptionPicker { get; init; }
     public override string ToString() => $"DotMessage ({Author}, {Files.Count} files)";
 }
-public sealed record DotThread(string Id, string? ParentId, bool Managed, bool Visible);
+public sealed record DotThread(string Id, string? ParentId, bool Managed, bool Visible)
+{
+    public override string ToString() => "DotThread";
+}
 public sealed record DotActivity(string Id, string? Title, string? Status)
 {
     public override string ToString() => "DotActivity";
@@ -29,7 +37,10 @@ public sealed record DotHeader(string? Text, bool Active)
 {
     public override string ToString() => "DotHeader";
 }
-public sealed record DotPage<T>(IReadOnlyList<T> Items, string? Cursor);
+public sealed record DotPage<T>(IReadOnlyList<T> Items, string? Cursor)
+{
+    public override string ToString() => $"DotPage ({Items.Count} items)";
+}
 
 /// <summary>A verified Dot room. History and polling never mark messages as read.</summary>
 public sealed partial class DotConversation
@@ -59,6 +70,7 @@ public sealed partial class DotConversation
     private DotMessage Parse(JsonNode? node)
     {
         if (node is not JsonObject row || !DateTimeOffset.TryParse(row.Text("created_at"), out var created)) throw JsonFields.Invalid();
+        CheckRoom(row);
         var author = _senders.Contains(row.Text("account_user_id") ?? "") || row.Text("role") == "assistant"
             ? DotAuthor.Dot : row.Text("role") == "user" ? DotAuthor.Person : DotAuthor.System;
         var deleted = row["deleted_at"] is not null;
@@ -71,17 +83,25 @@ public sealed partial class DotConversation
             var image = file?["image_metadata"];
             files.Add(new(fileId, file.Text("name"), file.Text("mime_type"), image.Number<int>("width"), image.Number<int>("height")));
         }
-        var metadata = row["message_metadata"] as JsonObject;
+        var metadata = deleted ? null : row["message_metadata"] as JsonObject;
+        DotOptionPicker? picker = null;
+        if (metadata?["option_picker"] is JsonObject options)
+        {
+            var labels = options["options"] as JsonArray ?? [];
+            picker = new(labels.Select(value => value is JsonValue scalar && scalar.TryGetValue<string>(out var label)
+                ? label : throw JsonFields.Invalid()).ToArray(), options.Number<int>("selection"));
+        }
         return new(row.Required("id"), author, deleted ? null : content.Text("text") ?? row.Text("preview"), created,
             DateTimeOffset.TryParse(row.Text("updated_at"), out var updated) ? updated : created, deleted, files,
             row["reply_to"].Text("message_id"), Guid.TryParse(row.Text("request_id"), out var request) ? request : null,
-            metadata?["browser_activity"] != null, metadata?["option_picker"] != null);
+            metadata?["browser_activity"] != null, picker != null) { OptionPicker = picker };
     }
 
     public async Task<DotPage<DotMessage>> GetPageAsync(string? before = null, CancellationToken ct = default)
     {
         var query = before is null ? "" : "&before=" + Uri.EscapeDataString(before);
         var raw = await Get($"{_room}/messages?limit={_options.PageSize}{query}", ct).ConfigureAwait(false);
+        CheckRoom(raw);
         var messages = raw.Rows("items").Select(Parse).ToArray();
         return new(messages, messages.Length == 0 ? null : raw.Text("prev_cursor") ?? messages[0].Id);
     }
@@ -178,8 +198,19 @@ public sealed partial class DotConversation
         await using var lease = await _session.Client.Store.AcquireAsync(Scope, ct).ConfigureAwait(false);
         if (lease.State.Metadata.Text("pending_dot_send") is not { } pending) return null;
         var id = Guid.Parse(pending);
-        var result = (await SinceAsync(null, ct).ConfigureAwait(false)).FirstOrDefault(m => m.Author == DotAuthor.Person && m.RequestId == id)
-            ?? throw new ConversationReconciliationException();
+        // A recent acknowledgement must not require downloading the entire room history.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? before = null;
+        DotMessage? result = null;
+        for (int i = 0; i < _options.MaxHistoryPages; i++)
+        {
+            var page = await GetPageAsync(before, ct).ConfigureAwait(false);
+            result = page.Items.FirstOrDefault(m => m.Author == DotAuthor.Person && m.RequestId == id);
+            if (result != null || page.Cursor == null) break;
+            before = page.Cursor;
+            if (!seen.Add(before)) throw new SdkException("Dot history repeated a cursor.", "cursor_repeated");
+        }
+        if (result == null) throw new ConversationReconciliationException();
         lease.State.Metadata.Remove("pending_dot_send");
         await lease.SaveAsync(ct).ConfigureAwait(false);
         return result;
@@ -192,6 +223,7 @@ public sealed partial class DotConversation
     public async Task DownloadAsync(string fileId, Stream destination, CancellationToken ct = default)
     {
         var info = await Get(_room + "/files/" + JsonFields.Identifier(fileId), ct).ConfigureAwait(false);
+        CheckRoom(info);
         await _session.Client.Transport.DownloadAssetAsync(Scope.AccountId, info, destination, ct).ConfigureAwait(false);
     }
 
@@ -206,6 +238,7 @@ public sealed partial class DotConversation
     {
         var raw = await Get(_profile + "/activity/topics?limit=20&include_computer_use=true&include_attachments=true" +
             (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), ct).ConfigureAwait(false);
+        CheckRoom(raw);
         return new(raw.Rows("data").Select(t => new DotActivity(t.Required("id"), t.Text("title"), t.Text("status"))).ToArray(), raw.Text("next_cursor"));
     }
 
@@ -213,6 +246,7 @@ public sealed partial class DotConversation
     {
         var raw = await Get(_profile + "/threads?limit=20&include_hidden=" + (includeHidden ? "true" : "false") +
             (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), ct).ConfigureAwait(false);
+        CheckRoom(raw);
         return new(raw.Rows("items").Select(t => new DotThread(t.Required("thread_id"), t.Text("parent_thread_id"),
             t.Number<bool>("is_dot_managed") == true, t.Number<bool>("is_user_visible") == true)).ToArray(), raw.Text("cursor"));
     }
