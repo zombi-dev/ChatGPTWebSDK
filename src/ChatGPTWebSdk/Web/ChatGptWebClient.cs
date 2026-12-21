@@ -45,7 +45,7 @@ public sealed record WebChatEvent(WebStreamUpdate Update, WebResponseRecord? Res
     public required long CreatedAt { get; init; }
 }
 
-public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversationStore store) : IAsyncDisposable
+public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, IConversationStore store) : IAsyncDisposable
 {
     private readonly McpConversationBridge? _mcp;
     private readonly ConcurrentDictionary<ConversationScope, McpScopeOptions> _chatMcp = new();
@@ -255,6 +255,17 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
                     // Persist the remote ID immediately, so cancellation can be reconciled.
                     await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
                 }
+                if (decoder.HandoffExchange is { } exchange)
+                {
+                    state.PendingTurnExchangeId = exchange;
+                    await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
+                    // A handoff closes the SSE channel. It never confirms completion by itself.
+                    await events.DisposeAsync().ConfigureAwait(false);
+                    update = await FollowHandoffAsync(state, decoder, ct).ConfigureAwait(false);
+                    last = update;
+                    yield return new(update) { ResponseId = responseId, CreatedAt = createdAt };
+                    break;
+                }
                 last = update;
                 yield return new(update) { ResponseId = responseId, CreatedAt = createdAt };
                 if (item.Data == "[DONE]") break;
@@ -276,6 +287,7 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
                 visible.Add(new(response.MessageId, "assistant", response.Text));
             }
             state.PendingMessages.Clear();
+            state.PendingTurnExchangeId = null;
             state.PreviousAssistantBeforePendingTurn = null;
             state.RequiresReconciliation = false;
             await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
@@ -353,6 +365,7 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
         try { await transport.DeleteConversationAsync(scope.AccountId, id, ct).ConfigureAwait(false); }
         catch (SdkException ex) when (state.TemporaryChat == true && ex.StatusCode == HttpStatusCode.NotFound)
         { /* Temporary chats can already be absent from the backend's persistent history resource. Clear only the owned in-memory binding. */ }
+        state.ConversationOrigin = null;
         state.ConversationId = null; state.ParentMessageId = "client-created-root"; state.LastResponseId = null;
         state.History.Clear(); state.Responses.Clear(); state.PendingMessages.Clear(); state.PreviousAssistantBeforePendingTurn = null;
         state.VisibleHistory = null; state.McpExecutions.Clear();
@@ -382,6 +395,7 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
         VerifyPendingBranch(state, remote);
         ImportBranch(state, remote, state.ConversationId);
         state.PendingMessages.Clear();
+        state.PendingTurnExchangeId = null;
         state.PreviousAssistantBeforePendingTurn = null;
         state.RequiresReconciliation = false;
         await lease.SaveAsync(ct).ConfigureAwait(false);
@@ -398,6 +412,7 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
         ImportBranch(state, remote, conversationId);
         state.RequiresReconciliation = false;
         state.PendingMessages.Clear();
+        state.PendingTurnExchangeId = null;
         state.PreviousAssistantBeforePendingTurn = null;
         await lease.SaveAsync(ct).ConfigureAwait(false);
     }
@@ -428,6 +443,11 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
         if (state.PendingMessages.Any(m => !ids.Contains(m.Id) && !HiddenNodeOnBranch(m)))
             throw new SdkException("The remote branch does not contain every pending message ID. Resolve the remote branch before appending; no resend was attempted.", "pending_turn_not_found", HttpStatusCode.Conflict);
         var last = branch.LastOrDefault(n => n["message"] is not null)?["message"];
+        if (state.PendingTurnExchangeId is { } exchange &&
+            (last?["metadata"].Text("turn_exchange_id") != exchange ||
+             state.PendingMessages.Any(input => !branch.Any(node => node["message"].Text("id") == input.Id &&
+                 node["message"]?["metadata"].Text("turn_exchange_id") == exchange))))
+            throw new SdkException("The active branch does not confirm the handed-off turn.", "pending_turn_not_found", HttpStatusCode.Conflict);
         if (state.PreviousAssistantBeforePendingTurn is { } previous && last?["id"]?.GetValue<string>() == previous)
             throw new SdkException("The remote branch has not confirmed a new regenerated reply.", "remote_generation_incomplete", HttpStatusCode.Conflict);
         var finishedAssistant = last?["author"]?["role"]?.GetValue<string>() == "assistant" && last["end_turn"]?.GetValue<bool>() == true && last["status"]?.GetValue<string>() == "finished_successfully";
@@ -452,6 +472,7 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
             state.GizmoId = remoteGizmo;
         }
         state.ConversationId = id;
+        state.ConversationOrigin = remote.Text("conversation_origin");
         state.ParentMessageId = remote["current_node"]!.GetValue<string>();
         state.History = nodes.Select(n => n["message"]).Where(m => m is not null)
             .Where(m => m!["author"]?["role"]?.GetValue<string>() is "user" or "assistant" || WebStreamDecoder.IsFinishedImageOutput(m))

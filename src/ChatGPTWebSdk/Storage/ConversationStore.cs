@@ -47,6 +47,8 @@ public sealed class ConversationState
     public bool? TemporaryChat { get; set; }
     public string? GizmoId { get; set; }
     public string? ProjectId => GizmoId?.StartsWith("g-p-", StringComparison.Ordinal) == true ? GizmoId : null;
+    public string? PendingTurnExchangeId { get; set; }
+    public string? ConversationOrigin { get; set; }
     public string? PreviousAssistantBeforePendingTurn { get; set; }
     public string? ConversationAlias { get; set; }
     public System.Text.Json.Nodes.JsonObject Metadata { get; set; } = new();

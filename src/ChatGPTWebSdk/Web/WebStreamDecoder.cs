@@ -25,12 +25,15 @@ public sealed class WebStreamDecoder
     public string? ConversationId { get; private set; }
     public string? MessageId { get; private set; }
     public bool Completed { get; private set; }
+    internal string? HandoffExchange { get; private set; }
+    public bool IsHandedOff => HandoffExchange != null;
     public IReadOnlyList<WebAsset> Assets => _assets.Values.ToArray();
 
     public WebStreamUpdate Decode(ServerSentEvent item)
     {
         if (item.Data == "[DONE]")
         {
+            if (IsHandedOff) return new(ConversationId, MessageId, _lastText, "", false, false, null);
             // Current image generations can end at the finished tool node without a final text message.
             // Use that actual remote node as the next parent only after the stream confirms its end.
             MessageId ??= _finishedImageMessageId;
@@ -42,8 +45,26 @@ public sealed class WebStreamDecoder
         JsonNode raw;
         try { raw = JsonNode.Parse(item.Data) ?? throw new JsonException(); }
         catch (JsonException) { throw new SdkException("Invalid JSON in the ChatGPT event stream.", "invalid_web_event"); }
+        if (raw is not JsonObject) throw JsonFields.Invalid();
+        if (raw.Text("conversation_id") is { } remote)
+        {
+            if (ConversationId != null && remote != ConversationId)
+                throw new SdkException("The stream changed conversations.", "conversation_mismatch");
+            ConversationId = remote;
+        }
         if (item.Event == "error" || raw["error"] is not null)
             throw new SdkException("ChatGPT reported a generation error.", "web_generation_error");
+        // Resume tokens and subscription details must never escape into public Raw events.
+        if (raw.Text("type") is "resume_conversation_token" or "stream_handoff")
+        {
+            if (raw.Text("type") == "stream_handoff")
+            {
+                if (ConversationId is null) throw JsonFields.Invalid();
+                HandoffExchange = raw.Required("turn_exchange_id");
+                Completed = false;
+            }
+            return new(ConversationId, MessageId, _lastText, "", false, false, null);
+        }
         if (raw["c"] is JsonValue channelValue && channelValue.TryGetValue<int>(out var slot))
         { _channel = slot; _snapshot = _channels.GetValueOrDefault(slot); }
         if (raw["message"] is JsonObject) { _snapshot = raw.DeepClone(); _channels[_channel] = _snapshot; }
@@ -52,7 +73,12 @@ public sealed class WebStreamDecoder
         else if (raw["o"] is not null || raw["p"] is not null || raw["v"] is not null && _lastOperation is not null) ApplyEnvelope(raw);
 
         var source = _snapshot ?? raw;
-        ConversationId = source["conversation_id"]?.GetValue<string>() ?? raw["conversation_id"]?.GetValue<string>() ?? ConversationId;
+        if (source.Text("conversation_id") is { } snapshotId)
+        {
+            if (ConversationId != null && ConversationId != snapshotId)
+                throw new SdkException("The snapshot belongs to a different conversation.", "conversation_mismatch");
+            ConversationId = snapshotId;
+        }
         var message = source["message"] as JsonObject;
         if (message is not null && message["author"]?["role"]?.GetValue<string>() is "assistant" or "tool" && message["metadata"]?["is_paragen_stream"]?.GetValue<bool>() != true && message["metadata"]?["is_visually_hidden_from_conversation"]?.GetValue<bool>() != true)
             CollectAssets(message["content"]);
@@ -84,6 +110,28 @@ public sealed class WebStreamDecoder
         _lastText = text;
         if (message["end_turn"]?.GetValue<bool>() == true && message["status"]?.GetValue<string>() == "finished_successfully") Completed = true;
         return new(ConversationId, MessageId, text, delta, replaced, Completed, raw);
+    }
+
+    internal WebStreamUpdate FinishHandoff(JsonNode message)
+    {
+        if (!IsHandedOff || ConversationId == null || message["metadata"].Text("turn_exchange_id") != HandoffExchange ||
+            message["author"].Text("role") != "assistant" || message.Text("channel") is not (null or "final") ||
+            message.Text("recipient") is not (null or "all") || message["metadata"].Number<bool>("is_visually_hidden_from_conversation") == true ||
+            message["metadata"].Number<bool>("is_paragen_stream") == true || message.Number<bool>("end_turn") != true ||
+            message.Text("status") != "finished_successfully" || message["content"].Text("content_type") is not ("text" or "multimodal_text"))
+            throw JsonFields.Invalid();
+        var text = string.Concat(message["content"].Rows("parts").OfType<JsonValue>()
+            .Select(value => value.TryGetValue<string>(out var piece) ? piece : null));
+        var id = message.Required("id");
+        if (MessageId != null && MessageId != id || !text.StartsWith(_lastText, StringComparison.Ordinal))
+            throw new SdkException("The remote reply no longer matches the active stream.", "conversation_mismatch");
+        CollectAssets(message["content"]);
+        var delta = text[_lastText.Length..];
+        MessageId = id;
+        HandoffExchange = null;
+        Completed = true;
+        _lastText = text;
+        return new(ConversationId, id, text, delta, false, true, null);
     }
 
     private void ApplyEnvelope(JsonNode envelope)

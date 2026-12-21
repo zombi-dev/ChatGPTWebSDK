@@ -85,6 +85,9 @@ public sealed class WebClientOptions
     public IWebRequirementsBodyProvider? RequirementsBodyProvider { get; init; }
     public IWebSentinelChallengeProvider? SentinelChallengeProvider { get; init; }
     public IWebSentinelSessionProvider? SentinelSessionProvider { get; init; }
+    /// <summary>Bounded history checks after an explicit stream handoff. Zero leaves the turn pending for manual reconciliation.</summary>
+    public int HandoffReadLimit { get; init; } = 13;
+    public TimeSpan HandoffReadInterval { get; init; } = TimeSpan.FromSeconds(10);
     public int MaxEventCharacters { get; init; } = 4 * 1024 * 1024;
 }
 

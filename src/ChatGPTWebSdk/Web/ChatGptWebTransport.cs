@@ -10,6 +10,15 @@ namespace ChatGPTWebSdk.Web;
 public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialProvider credentials, WebClientOptions? options = null)
 {
     private readonly WebClientOptions _options = options ?? new();
+    internal (int Reads, TimeSpan Interval) HandoffPolicy { get; } = ValidateHandoff(options);
+    private static (int, TimeSpan) ValidateHandoff(WebClientOptions? settings)
+    {
+        settings ??= new();
+        if (settings.HandoffReadLimit is < 0 or > 360 || settings.HandoffReadInterval < TimeSpan.FromSeconds(1) ||
+            settings.HandoffReadInterval > TimeSpan.FromMinutes(5))
+            throw new ArgumentOutOfRangeException(nameof(settings), "Use 0-360 handoff reads and intervals between one second and five minutes.");
+        return (settings.HandoffReadLimit, settings.HandoffReadInterval);
+    }
     public WebModelPolicy ModelPolicy { get; } = new(options?.IgnoreModelRestrictions ?? true);
     private readonly ConcurrentDictionary<string, (string Fingerprint, WebCredentials Credentials)> _refreshed = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _authLocks = new();
