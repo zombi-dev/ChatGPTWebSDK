@@ -1,0 +1,154 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
+using ChatGPTWebSdk.Accounts;
+using ChatGPTWebSdk.Mcp;
+using ChatGPTWebSdk.Protocol;
+using ChatGPTWebSdk.Storage;
+using ChatGPTWebSdk.Web;
+using ChatGPTWebSdk.Dots;
+
+namespace ChatGPTWebSdk.Conversations;
+
+/// <summary>One authenticated account and application user. Explicit instances never change global OpenAI constructors.</summary>
+public sealed class WebSession : IAsyncDisposable
+{
+    private readonly ChatGptWebClient _client;
+    private readonly HttpClient? _owned;
+    private readonly ConversationScope _owner;
+    private readonly bool _ownsClient;
+    private int _closed;
+    public ChatGptWebClient Client { get { ObjectDisposedException.ThrowIf(_closed != 0, this); return _client; } }
+    public DotClient Dots { get; }
+
+    public WebSession(ChatGptWebClient client, ConversationScope owner, DotOptions? dots = null)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        Dots = new(this, owner, dots ?? new());
+    }
+
+    public WebSession(IWebCredentialProvider credentials, ConversationScope owner, WebClientOptions? options = null,
+        IConversationStore? store = null, McpConversationOptions? mcp = null, DotOptions? dots = null, HttpClient? http = null)
+    {
+        _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        ArgumentNullException.ThrowIfNull(credentials);
+        if (http is null) _owned = http = WebHttpClient.Create();
+        try
+        {
+            var transport = new ChatGptWebTransport(http, credentials, options ?? new()
+                { Endpoints = WebEndpointProfile.Modern, IgnoreModelRestrictions = true });
+            store ??= new InMemoryConversationStore();
+            _client = mcp is null ? new(transport, store) : new(transport, store, mcp);
+            _ownsClient = true;
+            Dots = new(this, owner, dots ?? new());
+        }
+        catch { _owned?.Dispose(); throw; }
+    }
+
+    public static WebSession Connect(string authentication, string userId = "default", IConversationStore? store = null) =>
+        new(new StaticWebCredentialProvider("default", WebAuthentication.Import(authentication)), new("default", userId), store: store);
+
+    public async Task<AccountProfile> GetAccountAsync(string? workspaceId = null, CancellationToken ct = default) =>
+        AccountProfile.FromWeb(await Client.Transport.GetAccountsAsync(_owner.AccountId, ct).ConfigureAwait(false), workspaceId);
+
+    public async Task<IReadOnlyList<ModelInfo>> GetModelsAsync(CancellationToken ct = default) =>
+        ModelInfo.FromWeb(await Client.Transport.GetModelsAsync(_owner.AccountId, ct).ConfigureAwait(false));
+
+    public async Task<UsageReport> GetCodexUsageAsync(CancellationToken ct = default) =>
+        UsageReport.FromCodex(await Client.Transport.GetCodexUsageAsync(_owner.AccountId, ct).ConfigureAwait(false));
+
+    public async Task<IReadOnlyList<FeatureAllowance>> GetAllowancesAsync(CancellationToken ct = default) =>
+        UsageReport.WebAllowances(await Client.Transport.InitializeConversationAsync(_owner.AccountId, new(), ct).ConfigureAwait(false));
+
+    public WebConversation Chat(string? thread = null, WebChatContext? context = null) =>
+        new(this, new(_owner.AccountId, _owner.UserId, thread ?? _owner.ThreadId), context ?? new());
+
+    public async Task<WebConversation> OpenAsync(string code, string? thread = null, CancellationToken ct = default)
+    {
+        var parsed = ChatCode.Parse(code);
+        if (parsed.Kind != ChatKind.Conversation)
+            throw new ArgumentException("Open shares with ReadShareAsync and Dots with Dots.OpenAsync.", nameof(code));
+        var chat = Chat(thread ?? "web-" + parsed.Id);
+        var state = await chat.GetStateAsync(ct).ConfigureAwait(false);
+        if (state.ConversationId != parsed.Id) await Client.LinkAsync(chat.Scope, parsed.Id, ct).ConfigureAwait(false);
+        return chat;
+    }
+
+    public Task<JsonNode> ReadShareAsync(string link, CancellationToken ct = default)
+    {
+        var parsed = ChatCode.Parse(link);
+        if (parsed.Kind != ChatKind.Share) throw new ArgumentException("A ChatGPT share URL is required.", nameof(link));
+        return Client.Transport.GetShareAsync(_owner.AccountId, parsed.Id, ct);
+    }
+
+    /// <summary>Account-wide operation for trusted account owners, independent of local application-user bindings.</summary>
+    public async IAsyncEnumerable<ConversationSummary> ListAccountChatsAsync(int pageSize = 50,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int offset = 0; ; )
+        {
+            var page = await Client.Transport.ListConversationsAsync(_owner.AccountId, offset, pageSize, ct).ConfigureAwait(false);
+            var rows = page.Rows("items");
+            if (rows.Count == 0) yield break;
+            int previous = seen.Count;
+            foreach (var row in rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                string id = row.Required("id");
+                if (seen.Add(id)) yield return new(id, row.Text("title"), row.Number<bool>("is_archived"), row.Text("gizmo_id"));
+            }
+            if (previous == seen.Count) throw new SdkException("Conversation pagination stopped advancing.", "cursor_repeated");
+            offset = checked(offset + rows.Count);
+            if (page.Number<int>("total") is int total ? offset >= total : rows.Count < pageSize) yield break;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+        try { if (_ownsClient) await _client.DisposeAsync().ConfigureAwait(false); }
+        finally { _owned?.Dispose(); }
+    }
+}
+
+public sealed record ConversationSummary(string Id, string? Title, bool? Archived, string? GizmoId)
+{
+    public override string ToString() => "ConversationSummary";
+}
+
+public sealed class WebConversation
+{
+    private readonly WebSession _session;
+    private readonly WebChatContext _context;
+    public ConversationScope Scope { get; }
+    internal WebConversation(WebSession session, ConversationScope scope, WebChatContext context)
+    {
+        context.ResolveGizmoId();
+        (_session, Scope, _context) = (session, scope, context);
+    }
+    public Task<ConversationState> GetStateAsync(CancellationToken ct = default) => _session.Client.GetStateAsync(Scope, ct);
+    public Task ReconcileAsync(CancellationToken ct = default) => _session.Client.ReconcileAsync(Scope, ct);
+    public Task RenameAsync(string title, CancellationToken ct = default) => !string.IsNullOrWhiteSpace(title) ?
+        _session.Client.UpdateConversationAsync(Scope, title, ct: ct) : throw new ArgumentException("A title is required.");
+    public Task ArchiveAsync(bool archived = true, CancellationToken ct = default) => _session.Client.UpdateConversationAsync(Scope, archived: archived, ct: ct);
+    public Task DeleteAsync(CancellationToken ct = default) => _session.Client.UpdateConversationAsync(Scope, delete: true, ct: ct);
+    public Task<WebChatResult> EditAsync(string message, string text, string model, CancellationToken ct = default) =>
+        _session.Client.EditAsync(Scope, message, text, model, ct);
+    public Task<WebChatResult> RegenerateAsync(string model, CancellationToken ct = default) =>
+        _session.Client.RegenerateAsync(Scope, model, ct);
+    public ScopedTools Tools => new(_session.Client, Scope);
+    public void SetMcp(McpScopeOptions? servers) => _session.Client.SetChatMcp(Scope, servers);
+
+    public Task<WebChatResult> SendAsync(string text, ModelInfo model, ReasoningEffort? effort = null,
+        McpScopeOptions? tools = null, CancellationToken ct = default) =>
+        _session.Client.SendAsync(Scope, Request(WebInputMessage.User(text), model, effort, tools), ct);
+
+    public IAsyncEnumerable<WebChatEvent> StreamAsync(WebInputMessage message, ModelInfo model, ReasoningEffort? effort = null,
+        McpScopeOptions? tools = null, CancellationToken ct = default) =>
+        _session.Client.StreamAsync(Scope, Request(message, model, effort, tools), ct);
+
+    private WebTurnRequest Request(WebInputMessage message, ModelInfo model, ReasoningEffort? effort, McpScopeOptions? tools) =>
+        new() { Messages = [message], Model = model.Id, ThinkingEffort = model.Resolve(effort), Mcp = tools,
+            ProjectId = _context.ProjectId, GizmoId = _context.GizmoId, TemporaryChat = _context.TemporaryChat };
+}

@@ -101,6 +101,8 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
     public Task<JsonNode> CreateShareAsync(string account, string conversationId, string currentNodeId, bool anonymous = true, CancellationToken ct = default) =>
         SendJsonAsync(account, HttpMethod.Post, _options.Endpoints.ShareCreate,
             new JsonObject { ["conversation_id"] = conversationId, ["current_node_id"] = currentNodeId, ["is_anonymous"] = anonymous }, ct);
+    public Task<JsonNode> GetShareAsync(string account, string shareId, CancellationToken ct = default) =>
+        SendJsonAsync(account, HttpMethod.Get, _options.Endpoints.ShareById.Replace("{share_id}", Segment(shareId), StringComparison.Ordinal), ct: ct);
     public Task<JsonNode> UpdateShareAsync(string account, string shareId, JsonObject settings, CancellationToken ct = default) =>
         SendJsonAsync(account, HttpMethod.Patch, _options.Endpoints.ShareById.Replace("{share_id}", Segment(shareId), StringComparison.Ordinal), settings, ct);
     public Task<JsonNode> RevokeShareAsync(string account, string shareId, CancellationToken ct = default) =>

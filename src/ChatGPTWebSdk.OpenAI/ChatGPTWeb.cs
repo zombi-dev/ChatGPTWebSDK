@@ -41,7 +41,7 @@ public sealed class ChatGPTWebRuntimeOptions
     public IWebSentinelChallengeProvider? SentinelChallengeProvider { get; init; }
     public IWebRequirementsBodyProvider? RequirementsBodyProvider { get; init; }
     public IReadOnlyDictionary<string, string>? ModelAliases { get; init; }
-    public bool IgnoreModelRestrictions { get; init; }
+    public bool IgnoreModelRestrictions { get; init; } = true;
     public string? ProjectId { get; init; }
     public bool TemporaryChat { get; init; }
     public McpConversationOptions? Mcp { get; init; }
@@ -82,6 +82,9 @@ public sealed class ChatGPTWebRuntime : IDisposable, IAsyncDisposable
         _transport = new(_compatibilityHttp);
         ChatGPTWeb.RegisterTransport(_transport);
     }
+    public ChatGPTWebSdk.Conversations.WebSession Session(string? clientKey = null, ChatGPTWebSdk.Dots.DotOptions? dots = null) =>
+        new(Web, ResolveScope(clientKey ?? ClientKey), dots);
+
     public ConversationScope ResolveScope(string clientKey, string? threadId = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
