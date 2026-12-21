@@ -29,7 +29,7 @@ internal sealed partial class BrowserWorkspace
         const chat = path.match(/\/c\/([a-zA-Z0-9_-]+)\/?$/)?.[1] ?? null;
         const project = path.match(/^\/g\/([a-zA-Z0-9_-]+)/)?.[1] ?? null;
         const temp = !!one('[data-testid=temporary-chat-indicator],[data-testid=temporary-chat-button][aria-pressed=true],[data-testid=temporary-chat-toggle][aria-checked=true],button[aria-label="Turn off temporary chat" i]')
-            || all('header, [role=banner]').some(e=>/\btemporary chat\b/i.test(e.innerText));
+            || all('header [role=status], [role=banner] [role=status]').some(e=>/^temporary chat$/i.test(e.innerText.trim()));
         const model = one('[data-testid=model-switcher-dropdown-button],button[data-model-slug],button[aria-label^="Model selector"]');
         const effort = one('[data-testid=reasoning-effort-button],button[data-thinking-effort],button[aria-label^="Thinking time"]');
         const selection = (e,attr) => e?.getAttribute(attr) || e?.innerText?.trim() || null;
@@ -95,7 +95,7 @@ internal sealed partial class BrowserWorkspace
         if (turn.Gizmo != null && page.Text("project") is null) return false;
         if (turn.Gizmo != null && page.Text("project") != turn.Gizmo &&
             !page.Required("project").StartsWith(turn.Gizmo + "-", StringComparison.Ordinal)) return false;
-        if (turn.Temporary) return page.Text("chat") == null;
+        if (turn.Temporary) return page.Text("chat") == null && (turn.Gizmo != null || page.Text("path") == "/");
         return page.Text("chat") == turn.Conversation && (turn.Conversation != null || turn.Gizmo != null || page.Text("path") == "/");
     }
 
@@ -158,6 +158,9 @@ internal sealed partial class BrowserWorkspace
 
         if (turn.Model != "auto") page = await SelectAsync(page, "model", turn.Model, ct).ConfigureAwait(false);
         if (turn.Effort is { } effort) page = await SelectAsync(page, "effort", effort, ct).ConfigureAwait(false);
+        if (!LocationMatches(page, turn) || page.Text("assistant") != turn.Parent ||
+            turn.Conversation == null && page.Text("user") != null)
+            throw new SdkException("The selected chat changed before composing.", "browser_conversation_mismatch");
         var prior = page.Text("user");
         if (Flag(page, "attached") || Flag(page, "draft") || Flag(page, "busy")) throw new SdkException("Browser draft is occupied.", "browser_busy");
         if (turn.File != null)

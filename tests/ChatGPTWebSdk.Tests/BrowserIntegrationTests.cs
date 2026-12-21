@@ -28,6 +28,7 @@ public sealed class BrowserIntegrationTests
     private const string Page = """
         <!DOCTYPE html><html lang=en><body>
         <header><button data-testid="profile-button">Profile</button>
+        <button data-testid="temporary-chat-button" aria-pressed="false" onclick="temp=true;this.setAttribute('aria-pressed','true')">Temporary chat</button>
         <button data-model-slug="alpha" onclick="document.querySelector('#models').hidden=false">Alpha</button>
         <div hidden id="models"><button role=option data-model-slug="beta"
           onclick="document.querySelector('header > [data-model-slug]').dataset.modelSlug='beta'; this.parentElement.hidden=true">Beta</button></div>
@@ -113,6 +114,22 @@ public sealed class BrowserIntegrationTests
         Assert.Equal("Hello 1", (await temporary.SendAsync("one", ct)).Text);
         Assert.Equal("Hello 2", (await temporary.SendAsync("two", ct)).Text);
         Assert.StartsWith("browser-temp-", (await temporary.GetStateAsync(ct)).ConversationId);
+    }
+
+    [BrowserFact]
+    public async Task TempModeRequiresPositiveControlStateAndStaysTabLocal()
+    {
+        await using var server = await StartSiteAsync(Page);
+        using var native = new HttpClient(new NoNativeRequests());
+        await using var session = Create(server, native);
+        var chat = session.Chat("temp", new() { TemporaryChat = true });
+        var response = await chat.SendAsync("test");
+        Assert.StartsWith("browser-temp-", response.Response.ConversationId);
+        await Assert.ThrowsAsync<UnsupportedWebFeatureException>(async () => await session.Client.Transport
+            .GetConversationAsync("demo", response.Response.ConversationId));
+        var attempt = await Assert.ThrowsAsync<SdkException>(() => session.Chat("other").SendAsync("switch"));
+        Assert.Equal("browser_temporary_active", attempt.Code);
+        Assert.Equal("Hello 2", (await chat.SendAsync("next")).Text);
     }
 
     [BrowserFact]

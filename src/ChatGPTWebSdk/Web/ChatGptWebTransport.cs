@@ -161,6 +161,8 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
         SendJsonAsync(account, HttpMethod.Delete, _options.Endpoints.DeleteConversation.Replace("{conversation_id}", Segment(id), StringComparison.Ordinal), ct: ct);
     internal string ConversationPath(string id)
     {
+        if (id.StartsWith("browser-temp-", StringComparison.Ordinal))
+            throw new UnsupportedWebFeatureException("remote history for a tab-local temporary chat");
         return _options.Endpoints.ConversationById.Replace("{conversation_id}", Segment(id), StringComparison.Ordinal);
     }
     private static string Segment(string id) => !string.IsNullOrWhiteSpace(id) && id is not ("." or "..") ? Uri.EscapeDataString(id) : throw new ArgumentException("Invalid endpoint identifier.");
