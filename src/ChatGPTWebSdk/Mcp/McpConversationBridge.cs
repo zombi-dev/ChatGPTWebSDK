@@ -12,8 +12,8 @@ namespace ChatGPTWebSdk.Mcp;
 internal sealed class McpConversationBridge(ChatGptWebClient client, McpConversationOptions options)
 {
     public McpConversationOptions Options => options;
-    private sealed record AvailableTool(McpServerSelection Selection, IMcpWebServer Server, McpWebTool Tool);
-    private sealed record RequestedCall(string Id, AvailableTool Tool, JsonObject Arguments);
+    internal sealed record AvailableTool(McpServerSelection Selection, IMcpWebServer Server, McpWebTool Tool);
+    internal sealed record RequestedCall(string Id, AvailableTool Tool, JsonObject Arguments);
 
     public async IAsyncEnumerable<WebChatEvent> StreamAsync(ConversationScope scope, WebTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
@@ -158,13 +158,13 @@ internal sealed class McpConversationBridge(ChatGptWebClient client, McpConversa
         }
     }
 
-    private async Task<McpToolExecution> ExecuteAsync(ConversationScope scope, RequestedCall call, CancellationToken ct)
+    internal async Task<McpToolExecution> ExecuteAsync(ConversationScope scope, RequestedCall call, CancellationToken ct, bool direct = false)
     {
         var context = new McpToolCallContext(scope, call.Id, call.Tool.Selection.Server.Label, call.Tool.Tool.Name, (JsonObject)call.Arguments.DeepClone())
         { Server = call.Tool.Selection.Server };
         bool requiresApproval = RequiresApproval(call.Tool);
         bool approved = !requiresApproval || options.ApproveToolCall is not null && await options.ApproveToolCall(context, ct).ConfigureAwait(false);
-        var execution = new McpToolExecution { Id = call.Id, ServerLabel = context.ServerLabel, ToolName = context.ToolName, Arguments = (JsonObject)call.Arguments.DeepClone() };
+        var execution = new McpToolExecution { Id = call.Id, Delivered = direct, ServerLabel = context.ServerLabel, ToolName = context.ToolName, Arguments = (JsonObject)call.Arguments.DeepClone() };
         if (!approved)
         {
             execution.Status = "completed";
@@ -244,7 +244,7 @@ internal sealed class McpConversationBridge(ChatGptWebClient client, McpConversa
         return result;
     }
 
-    private static void ValidateArguments(JsonObject arguments, JsonObject schema)
+    internal static void ValidateArguments(JsonObject arguments, JsonObject schema)
     {
         // Enforce common object boundaries locally; the MCP server remains the authority for the complete schema.
         if (schema["required"] is JsonArray required && required.Any(n => !arguments.ContainsKey(n!.GetValue<string>()))) throw new SdkException("An MCP call is missing a required argument.", "mcp_invalid_arguments");

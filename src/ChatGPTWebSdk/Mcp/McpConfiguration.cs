@@ -25,6 +25,8 @@ public sealed record McpServerConfiguration
     public TimeSpan ReconnectionInterval { get; init; } = TimeSpan.FromMilliseconds(250);
     [JsonIgnore] public IMcpWebServer? Client { get; init; }
 
+    public override string ToString() => "McpServerConfiguration";
+
     internal void Validate()
     {
         if (!IsValidLabel(Label))
@@ -87,10 +89,14 @@ public sealed class McpConversationOptions
 public sealed record McpWebTool(string Name, string? Description, JsonObject InputSchema, bool ReadOnly = false);
 public sealed record McpToolCallContext(ConversationScope Scope, string CallId, string ServerLabel, string ToolName, JsonObject Arguments)
 {
+    public override string ToString() => "McpToolCallContext";
     /// <summary>The selected configuration, including scoped connection settings, for application approval and progress callbacks.</summary>
     [JsonIgnore] public McpServerConfiguration? Server { get; init; }
 }
-public sealed record McpToolProgress(McpToolCallContext Call, string Status, JsonObject? Result = null);
+public sealed record McpToolProgress(McpToolCallContext Call, string Status, JsonObject? Result = null)
+{
+    public override string ToString() => $"McpToolProgress ({Status})";
+}
 
 /// <summary>Optional adapter for an existing MCP client. The SDK does not dispose application-supplied clients.</summary>
 public interface IMcpWebServer
