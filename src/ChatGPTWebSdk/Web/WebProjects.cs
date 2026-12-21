@@ -21,6 +21,18 @@ public sealed partial class ChatGptWebTransport
         ProjectListAsync(account, _options.Endpoints.ProjectConnectorScopes, projectId, limit, ct);
     public Task<JsonNode> ListProjectSavesAsync(string account, string projectId, int limit = 20, CancellationToken ct = default) =>
         ProjectListAsync(account, _options.Endpoints.ProjectSaves, projectId, limit, ct);
+    internal Task<JsonNode> ProjectPageAsync(string account, string? project, int limit, int previews,
+        bool ownedOnly, string? cursor, CancellationToken ct)
+    {
+        ProjectLimit(limit);
+        if (previews is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(previews));
+        var path = project == null ? _options.Endpoints.ProjectsSidebar + $"?conversations_per_gizmo={previews}&"
+            : ProjectPath(_options.Endpoints.ProjectConversations, project) + "?";
+        path += $"limit={limit}&owned_only={Boolean(ownedOnly)}&include_local_thread_placeholders=false";
+        if (cursor != null) path += "&cursor=" + Uri.EscapeDataString(cursor);
+        return SendJsonAsync(account, HttpMethod.Get, path, ct: ct);
+    }
+
     private Task<JsonNode> ProjectListAsync(string account, string endpoint, string project, int limit, CancellationToken ct)
     {
         ProjectLimit(limit);

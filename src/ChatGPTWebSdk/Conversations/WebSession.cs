@@ -106,10 +106,8 @@ public sealed partial class WebSession : IAsyncDisposable
             foreach (var row in rows)
             {
                 ct.ThrowIfCancellationRequested();
-                string id = row.Required("id");
-                if (seen.Add(id)) yield return new(id, row.Text("title"), row.Number<bool>("is_archived"), row.Text("gizmo_id"))
-                    { Origin = row.Text("conversation_origin"), Starred = row.Number<bool>("is_starred"),
-                      CurrentNode = row.Text("current_node"), Temporary = row.Number<bool>("is_temporary_chat") };
+                var summary = ConversationSummary.Parse(row);
+                if (seen.Add(summary.Id)) yield return summary;
             }
             if (previous == seen.Count) throw new SdkException("Conversation pagination stopped advancing.", "cursor_repeated");
             offset = checked(offset + rows.Count);
@@ -131,6 +129,12 @@ public sealed record ConversationSummary(string Id, string? Title, bool? Archive
     public string? CurrentNode { get; init; }
     public bool? Starred { get; init; }
     public bool? Temporary { get; init; }
+    internal static ConversationSummary Parse(JsonNode? row) =>
+        new(row.Required("id"), row.Text("title"), row.Number<bool>("is_archived"), row.Text("gizmo_id"))
+        {
+            Origin = row.Text("conversation_origin"), Starred = row.Number<bool>("is_starred"),
+            CurrentNode = row.Text("current_node"), Temporary = row.Number<bool>("is_temporary_chat")
+        };
     public override string ToString() => "ConversationSummary";
 }
 
