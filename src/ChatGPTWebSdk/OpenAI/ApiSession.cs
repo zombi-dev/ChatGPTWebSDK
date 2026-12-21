@@ -24,6 +24,39 @@ public sealed record RemoteMcp(string Label, Uri Endpoint, IReadOnlyList<string>
     }
 }
 
+/// <summary>A function declared by the host. Declaration never executes application code.</summary>
+public sealed record ApiFunction(string Name, JsonObject Parameters, string? Description = null, bool Strict = true)
+{
+    public override string ToString() => "ApiFunction";
+    internal JsonObject ToJson()
+    {
+        if (string.IsNullOrEmpty(Name) || Name.Length > 64 || Name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')))
+            throw new ArgumentException("Invalid function name.");
+        if (Parameters.Text("type") != "object") throw new ArgumentException("Function parameters require an object schema.");
+        var tool = new JsonObject { ["type"] = "function", ["name"] = Name, ["parameters"] = Parameters.DeepClone(), ["strict"] = Strict };
+        if (Description != null) tool["description"] = Description;
+        return tool;
+    }
+}
+
+/// <summary>Output of a completed, reviewed call. Submit all outputs of a parallel group together.</summary>
+public sealed record FunctionOutput(string CallId, string Output)
+{
+    public override string ToString() => "FunctionOutput";
+    internal static JsonArray Input(IReadOnlyList<FunctionOutput> outputs)
+    {
+        if (outputs.Count == 0 || outputs.Select(o => o.CallId).Distinct(StringComparer.Ordinal).Count() != outputs.Count)
+            throw new ArgumentException("Provide one result per distinct function call.");
+        var input = new JsonArray();
+        foreach (var output in outputs)
+        {
+            ArgumentNullException.ThrowIfNull(output.Output);
+            input.Add(new JsonObject { ["type"] = "function_call_output", ["call_id"] = JsonFields.Identifier(output.CallId), ["output"] = output.Output });
+        }
+        return input;
+    }
+}
+
 public sealed record ApiTurn(string Model, string Text)
 {
     public ReasoningEffort? Effort { get; init; }
@@ -31,6 +64,7 @@ public sealed record ApiTurn(string Model, string Text)
     public IReadOnlyList<string> ImageIds { get; init; } = [];
     public IReadOnlyList<RemoteMcp>? Tools { get; init; }
     public bool Background { get; init; }
+    public IReadOnlyList<ApiFunction> Functions { get; init; } = [];
     public override string ToString() => "ApiTurn";
 
     internal JsonArray Input()
@@ -100,14 +134,37 @@ public sealed class ApiSession : IDisposable
         return new(this, JsonFields.Identifier(conversationId), tools == null ? _tools : Snapshot(tools));
     }
 
-    public IAsyncEnumerable<ResponseEvent> StreamAsync(ApiTurn turn, string? previousResponseId = null, CancellationToken ct = default)
+    public Task<JsonNode> SendAsync(ApiTurn turn, string? previousResponseId = null, CancellationToken ct = default) =>
+        Client.Responses.CreateAsync(Request(turn, previousResponseId), ct);
+
+    public IAsyncEnumerable<ResponseEvent> StreamAsync(ApiTurn turn, string? previousResponseId = null, CancellationToken ct = default) =>
+        ResponseEvent.Decode(Client.Responses.StreamAsync(Request(turn, previousResponseId), ct), ct: ct);
+
+    private ResponseRequest Request(ApiTurn turn, string? previousResponseId)
     {
         Check();
-        return ResponseEvent.Decode(Client.Responses.StreamAsync(new()
+        return new() { Model = turn.Model, Input = turn.Input(), Effort = turn.Effort, PreviousResponseId = previousResponseId,
+            Tools = turn.Tools ?? _tools, Functions = turn.Functions, Background = turn.Background };
+    }
+
+    public Task<JsonNode> SubmitToolOutputsAsync(ApiTurn original, string previousResponseId, IReadOnlyList<FunctionOutput> outputs,
+        CancellationToken ct = default)
+    {
+        Check();
+        return Client.Responses.CreateAsync(new()
         {
-            Model = turn.Model, Input = turn.Input(), Effort = turn.Effort, PreviousResponseId = previousResponseId,
-            Tools = turn.Tools ?? _tools, Background = turn.Background
-        }, ct), ct: ct);
+            Model = original.Model, Tools = original.Tools ?? _tools, Functions = original.Functions, Effort = original.Effort,
+            PreviousResponseId = JsonFields.Identifier(previousResponseId), Input = FunctionOutput.Input(outputs)
+        }, ct);
+    }
+
+    /// <summary>Request server cancellation of a background response. Local stream cancellation alone cannot do this.</summary>
+    public async Task<JsonNode> CancelAsync(string responseId, CancellationToken ct = default)
+    {
+        Check();
+        using var result = await Client.Operations.CancelResponseAsync(new()
+            { Path = new() { ["response_id"] = JsonFields.Identifier(responseId) } }, ct).ConfigureAwait(false);
+        return await result.ReadJsonAsync(ct).ConfigureAwait(false) ?? throw JsonFields.Invalid();
     }
 
     public IAsyncEnumerable<ResponseEvent> ResumeAsync(string responseId, long startingAfter, CancellationToken ct = default)
@@ -156,7 +213,17 @@ public sealed class ApiConversation
     {
         _session.Check();
         return new() { Model = turn.Model, Conversation = Id, Input = turn.Input(), Effort = turn.Effort,
-            Tools = turn.Tools ?? _tools, Background = turn.Background };
+            Tools = turn.Tools ?? _tools, Functions = turn.Functions, Background = turn.Background };
+    }
+
+    public Task<JsonNode> SubmitToolOutputsAsync(ApiTurn original, IReadOnlyList<FunctionOutput> outputs, CancellationToken ct = default)
+    {
+        _session.Check();
+        return _session.Client.Responses.CreateAsync(new()
+        {
+            Model = original.Model, Conversation = Id, Tools = original.Tools ?? _tools, Functions = original.Functions,
+            Effort = original.Effort, Input = FunctionOutput.Input(outputs)
+        }, ct);
     }
 
     /// <summary>Respond to one reviewed approval item. Provide the original turn's tool selection if it differed.</summary>

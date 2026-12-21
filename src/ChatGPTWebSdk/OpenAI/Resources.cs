@@ -13,6 +13,7 @@ public sealed class ResponseRequest
     public Accounts.ReasoningEffort? Effort { get; init; }
     public IReadOnlyList<RemoteMcp> Tools { get; init; } = [];
     public bool Background { get; init; }
+    public IReadOnlyList<ApiFunction> Functions { get; init; } = [];
     public string? PreviousResponseId { get; init; }
     public bool Stream { get; init; }
     public Dictionary<string, JsonNode?> Extra { get; init; } = [];
@@ -21,7 +22,15 @@ public sealed class ResponseRequest
         var result = new JsonObject { ["input"] = Input.DeepClone(), ["stream"] = Stream };
         if (Model is not null) result["model"] = Model;
         if (Effort != null) result["reasoning"] = new JsonObject { ["effort"] = Effort.Value };
-        if (Tools.Count > 0) result["tools"] = new JsonArray(ApiSession.Snapshot(Tools).Select(t => (JsonNode)t.ToJson()).ToArray());
+        if (Tools.Count + Functions.Count > 0)
+        {
+            if (Functions.Select(f => f.Name).Distinct(StringComparer.Ordinal).Count() != Functions.Count)
+                throw new ArgumentException("Function names must be unique.");
+            var tools = new JsonArray();
+            foreach (var remote in ApiSession.Snapshot(Tools)) tools.Add(remote.ToJson());
+            foreach (var function in Functions) tools.Add(function.ToJson());
+            result["tools"] = tools;
+        }
         if (Background) result["background"] = true;
         if (Instructions is not null) result["instructions"] = Instructions;
         if (Conversation is not null) result["conversation"] = Conversation;

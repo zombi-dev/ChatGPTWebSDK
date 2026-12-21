@@ -20,7 +20,7 @@ public sealed class ResponseSocket : IDisposable
     {
         if (turn.Background) throw new ArgumentException("Use HTTP for background responses.");
         var body = new ResponseRequest { Model = turn.Model, Input = turn.Input(), Effort = turn.Effort,
-            Tools = turn.Tools ?? _tools, PreviousResponseId = previousResponseId }.ToJson();
+            Tools = turn.Tools ?? _tools, Functions = turn.Functions, PreviousResponseId = previousResponseId }.ToJson();
         body.Remove("stream");
         body["type"] = "response.create";
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
