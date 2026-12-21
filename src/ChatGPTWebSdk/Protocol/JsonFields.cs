@@ -11,8 +11,22 @@ internal static class JsonFields
     public static string Required(this JsonNode? node, string field) =>
         node.Text(field) is { Length: > 0 } value ? value : throw Invalid();
 
-    public static T? Number<T>(this JsonNode? node, string field) where T : struct =>
-        node is JsonObject obj && obj[field] is JsonValue value && value.TryGetValue<T>(out var number) ? number : null;
+    public static T? Number<T>(this JsonNode? node, string field) where T : struct
+    {
+        if (node is not JsonObject obj || obj[field] is not JsonValue value) return null;
+        if (value.TryGetValue<T>(out var number)) return number;
+        // JsonValue.Create(int) keeps its CLR type, unlike a parsed JsonElement.
+        if (value.TryGetValue<int>(out var small)) return Widen<T>(small);
+        return value.TryGetValue<long>(out var whole) ? Widen<T>(whole) : null;
+    }
+
+    private static T? Widen<T>(long number) where T : struct
+    {
+        if (typeof(T) == typeof(long)) return (T)(object)number;
+        if (typeof(T) == typeof(double)) return (T)(object)(double)number;
+        if (typeof(T) == typeof(decimal)) return (T)(object)(decimal)number;
+        return null;
+    }
 
     public static JsonArray Rows(this JsonNode? node, string field) =>
         node is JsonObject obj && obj[field] is JsonArray array ? array : throw Invalid();
