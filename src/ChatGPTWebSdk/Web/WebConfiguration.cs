@@ -77,7 +77,7 @@ public sealed class WebEndpointProfile
 public sealed class WebClientOptions
 {
     public Protocol.ReadRetryOptions ReadRetries { get; init; } = new();
-    public bool IgnoreModelRestrictions { get; init; }
+    public bool IgnoreModelRestrictions { get; init; } = true;
     public Uri BaseUri { get; init; } = new("https://chatgpt.com/");
     public WebEndpointProfile Endpoints { get; init; } = new();
     public bool FetchRequirements { get; init; } = true;

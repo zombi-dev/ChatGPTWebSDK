@@ -113,6 +113,25 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
+    public async Task ExpiredRefreshDoesNotSendCredentialsToASecondEndpoint()
+    {
+        int attempts = 0;
+        using var http = new HttpClient(new RecordingHandler((request, _) =>
+        {
+            attempts++;
+            Assert.Equal("/api/auth/session", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(FakeWebHandler.Json(new JsonObject
+            {
+                ["accessToken"] = "fixture", ["expires"] = "2000-01-01T00:00:00Z"
+            }));
+        }));
+        var transport = new ChatGptWebTransport(http, new StaticWebCredentialProvider("account", new() { CookieHeader = "test=fixture" }));
+        var error = await Assert.ThrowsAsync<ChatGPTWebSdk.Protocol.SdkException>(() => transport.GetModelsAsync("account"));
+        Assert.Equal("authentication_required", error.Code);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
     public async Task An_expired_export_refreshes_its_token_and_retains_structured_cookies()
     {
         var body = Payload(); body["expiresAt"] = "2000-01-01T00:00:00Z";

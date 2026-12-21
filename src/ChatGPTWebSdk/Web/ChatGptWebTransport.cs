@@ -10,14 +10,14 @@ namespace ChatGPTWebSdk.Web;
 public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialProvider credentials, WebClientOptions? options = null)
 {
     private readonly WebClientOptions _options = options ?? new();
-    public WebModelPolicy ModelPolicy { get; } = new(options?.IgnoreModelRestrictions ?? false);
+    public WebModelPolicy ModelPolicy { get; } = new(options?.IgnoreModelRestrictions ?? true);
     private readonly ConcurrentDictionary<string, (string Fingerprint, WebCredentials Credentials)> _refreshed = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _authLocks = new();
     private readonly ConcurrentDictionary<string, (string Source, WebCredentials Credentials)> _authorizedCredentials = new();
     private static string CookieFingerprint(WebCredentials value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
         System.Text.Encoding.UTF8.GetBytes(value.CookieHeader + "\n" + System.Text.Json.JsonSerializer.Serialize(value.Cookies))));
     private static string CredentialFingerprint(WebCredentials value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-        System.Text.Encoding.UTF8.GetBytes(CookieFingerprint(value) + "\n" + value.AccessToken + "\n" + value.UserAgent + "\n" +
+        System.Text.Encoding.UTF8.GetBytes(CookieFingerprint(value) + "\n" + value.AccessToken + "\n" + value.ExpiresAt?.UtcTicks + "\n" + value.UserAgent + "\n" +
             System.Text.Json.JsonSerializer.Serialize(value.Headers.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)))));
 
     private async Task<WebCredentials> GetCredentialsAsync(string account, CancellationToken ct, WebCredentials? source = null)
@@ -37,8 +37,12 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
             var session = await HttpProtocol.ReadJsonAsync(response, ct).ConfigureAwait(false);
             var token = session["accessToken"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(token)) throw new SdkException("Session endpoint did not return an access token. Sign in and refresh the credentials.", "authentication_required");
-            DateTimeOffset? expiry = WebAuthentication.ReadAccessTokenExpiry(token) ??
-                (DateTimeOffset.TryParse(session["expires"]?.GetValue<string>(), out var parsed) ? parsed : DateTimeOffset.UtcNow.AddMinutes(5));
+            var expiry = WebAuthentication.ReadAccessTokenExpiry(token);
+            if (DateTimeOffset.TryParse(session.Text("expires"), out var sessionEnd) && (expiry is null || sessionEnd < expiry))
+                expiry = sessionEnd;
+            expiry ??= DateTimeOffset.UtcNow.AddMinutes(5);
+            if (expiry <= DateTimeOffset.UtcNow)
+                throw new SdkException("The refreshed session has expired. Sign in again.", "authentication_required");
             var refreshed = new WebCredentials { AccessToken = token, CookieHeader = value.CookieHeader, Cookies = value.Cookies, UserAgent = value.UserAgent, Headers = value.Headers, ExpiresAt = expiry, SentinelSession = value.SentinelSession };
             _refreshed[account] = (fingerprint, refreshed);
             return refreshed;

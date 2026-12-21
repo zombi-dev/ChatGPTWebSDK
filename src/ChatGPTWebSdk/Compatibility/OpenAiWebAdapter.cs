@@ -360,11 +360,11 @@ public sealed class OpenAiWebAdapter(ChatGptWebClient client, IReadOnlyDictionar
         foreach (var model in models)
             if (model?["slug"] is not JsonValue value || !value.TryGetValue<string>(out var slug) || string.IsNullOrWhiteSpace(slug))
                 throw new SdkException("Web model has no slug.", "unsupported_models_format");
-        models = new JsonArray(models.Where(m => client.Transport.ModelPolicy.IsAllowed(m!["slug"]!.GetValue<string>())).Select(m => m!.DeepClone()).ToArray());
-        return new() { ["object"] = "list", ["data"] = new JsonArray(models.Select(m => (JsonNode)new JsonObject
+        var enabled = Accounts.ModelInfo.FromWeb(raw).Select(m => m.Id).Where(client.Transport.ModelPolicy.IsAllowed)
+            .Distinct(StringComparer.Ordinal);
+        return new() { ["object"] = "list", ["data"] = new JsonArray(enabled.Select(id => (JsonNode)new JsonObject
         {
-            ["id"] = m!["slug"]?.GetValue<string>() ?? throw new SdkException("Web model has no slug.", "unsupported_models_format"),
-            ["object"] = "model", ["created"] = 0, ["owned_by"] = "chatgpt-web"
+            ["id"] = id, ["object"] = "model", ["created"] = 0, ["owned_by"] = "chatgpt-web"
         }).ToArray()) };
     }
 }

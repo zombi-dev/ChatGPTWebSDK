@@ -124,13 +124,30 @@ public sealed class ModelPolicyTests
     public async Task Restricted_image_requests_are_rejected_before_upload(bool responses)
     {
         var calls = 0; using var handler = new RecordingHandler((r, c) => { calls++; return Task.FromResult(FakeWebHandler.Json(new JsonObject())); });
-        using var http = new HttpClient(handler); var adapter = new OpenAiWebAdapter(new(new(http, new StaticWebCredentialProvider("account", new() { AccessToken = "fixture" })), new InMemoryConversationStore()));
+        using var http = new HttpClient(handler); var adapter = new OpenAiWebAdapter(new(new(http, new StaticWebCredentialProvider("account", new() { AccessToken = "fixture" }), new() { IgnoreModelRestrictions = false }), new InMemoryConversationStore()));
         var content = new JsonArray(new JsonObject { ["type"] = responses ? "input_image" : "image_url", ["image_url"] = "data:image/png;base64,AAAA" });
         var body = new JsonObject { ["model"] = "unknown-model" };
         if (responses) body["input"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content });
         else body["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content });
         await Assert.ThrowsAsync<SdkException>(async () => { if (responses) await adapter.PrepareResponseAsync(Scope, body); else await adapter.PrepareChatAsync(Scope, body); }); Assert.Equal(0, calls);
     }
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task NewModelsAvailableByDefaultAndInactiveEntriesAreOmitted(bool supplyOptions)
+    {
+        var catalog = JsonFields.Parse("""
+            {"models":[{"slug":"fresh"},{"slug":"off","is_disabled":true},{"slug":"old","is_active":false},{"slug":"fresh"}]}
+            """);
+        using var http = new HttpClient(new RecordingHandler((_,_) => Task.FromResult(FakeWebHandler.Json(catalog))));
+        var transport = new ChatGptWebTransport(http, new StaticWebCredentialProvider("account", new() { AccessToken = "fixture" }),
+            supplyOptions ? new() : null);
+        Assert.Equal("fresh", transport.ModelPolicy.Resolve("fresh"));
+        await using var client = new ChatGptWebClient(transport, new InMemoryConversationStore());
+        var adapter = new OpenAiWebAdapter(client);
+        var row = Assert.Single((await adapter.ListModelsAsync(Scope)).Rows("data"));
+        Assert.Equal("fresh", row.Text("id"));
+        Assert.Equal("fresh", Assert.Single(Accounts.ModelInfo.FromWeb(catalog)).Id);
+    }
+
     [Theory]
     [InlineData(false)][InlineData(true)]
     public async Task Compatible_listing_is_filtered_but_raw_discovery_remains_complete(bool bypass)

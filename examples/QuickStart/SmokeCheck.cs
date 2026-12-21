@@ -45,13 +45,14 @@ internal static class SmokeCheck
                 var slugs = array.Select(m => m!["slug"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
                 if (slugs.Length > 128 || slugs.Any(s => s.Length is < 1 or > 80 || s.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '.' or '_'))))
                     throw new SdkException("Unknown model identifiers.", "unsupported_models_format");
-                selected = ModelInfo.FromWeb(raw).OrderByDescending(m => m.IsDefault).ThenBy(m => m.Id, StringComparer.Ordinal)
-                    .Select(m => m.Id).Distinct(StringComparer.Ordinal).Where(runtime.Web.Transport.ModelPolicy.IsAllowed).Take(2).ToArray();
+                var enabled = ModelInfo.FromWeb(raw).Where(m => runtime.Web.Transport.ModelPolicy.IsAllowed(m.Id)).ToArray();
+                selected = enabled.OrderByDescending(m => m.IsDefault).ThenBy(m => m.Id, StringComparer.Ordinal)
+                    .Select(m => m.Id).Take(2).ToArray();
                 report["catalog"] = new JsonArray(slugs.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray());
                 report["apiShape"] = ShapeHash(raw);
                 // Also check the public, official-compatible model client, not just the native transport.
                 var compatible = await runtime.CreateClient().GetOpenAIModelClient().GetModelsAsync(ct);
-                var expected = slugs.Where(runtime.Web.Transport.ModelPolicy.IsAllowed).Order(StringComparer.Ordinal);
+                var expected = enabled.Select(m => m.Id).Order(StringComparer.Ordinal);
                 if (!compatible.Value.Select(m => m.Id).Order(StringComparer.Ordinal).SequenceEqual(expected))
                     throw new SdkException("Model client disagrees with discovery.", "models_adapter_mismatch");
             }
@@ -107,14 +108,13 @@ internal static class SmokeCheck
         }
         var blocked = code is "authentication_required" or "web_access_denied" or "web_challenge_required" or "expired_sentinel_session" or
             "rate_limit_exceeded" or "http_401" or "http_403" or "http_429" or "network_unavailable" or "request_timeout" or
-            "browser_not_found" or "sentinel_browser_challenge" or "sentinel_browser_timeout" or "sentinel_browser_closed" or
-            "sentinel_browser_unavailable" or "sentinel_hardware_unavailable" or "authentication_account_mismatch";
+            "authentication_account_mismatch";
         // No exception message or response body belongs in a monitor artifact or issue.
         report["status"] = blocked ? "blocked" : "failed";
         var known = blocked || code is "unsupported_models_format" or "models_adapter_mismatch" or "response_schema_changed" or
             "example_first_turn_mismatch" or "example_stream_context_mismatch" or "example_failure" or "unsupported_web_feature" or
             "incomplete_web_response" or "unexpected_content_type" or "empty_response" or "model_restricted" or
-            "sentinel_browser_failed" or "sentinel_headers_missing" or "sentinel_browser_cleanup_failed" or "conversation_reconciliation_required" ||
+            "sentinel_headers_missing" or "conversation_reconciliation_required" ||
             code.Length == 8 && code.StartsWith("http_", StringComparison.Ordinal) && code[5..].All(char.IsAsciiDigit);
         report["code"] = known ? code : "example_failure";
     }

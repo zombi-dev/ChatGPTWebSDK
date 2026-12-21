@@ -41,7 +41,7 @@ public sealed record ModelInfo(string Id, string Name, bool IsDefault, IReadOnly
 
     public static IReadOnlyList<ModelInfo> FromWeb(JsonNode catalog) =>
         catalog.Rows("models").Where(m => m.Number<bool>("is_disabled") != true && m.Number<bool>("is_active") != false)
-            .Select(m => Parse(m, catalog.Text("default_model_slug"))).ToArray();
+            .Select(m => Parse(m, catalog.Text("default_model_slug"))).DistinctBy(m => m.Id, StringComparer.Ordinal).ToArray();
 
     public string? Resolve(ReasoningEffort? effort)
     {

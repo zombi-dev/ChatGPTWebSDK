@@ -3,7 +3,7 @@ using ChatGPTWebSdk.Protocol;
 
 namespace ChatGPTWebSdk.Web;
 
-/// <summary>The verified ChatGPT web model families. This is independent of platform API availability.</summary>
+/// <summary>Optional legacy family filter for applications migrating from 1.x. Use discovery for current capabilities.</summary>
 public sealed class WebModelPolicy(bool ignoreRestrictions = false, TimeProvider? timeProvider = null)
 {
     // The retirement notice in ChatGPT names a date, not a time. The SDK uses the start of that date in UTC.
@@ -34,7 +34,7 @@ public sealed class WebModelPolicy(bool ignoreRestrictions = false, TimeProvider
         if (string.IsNullOrWhiteSpace(model)) throw new ArgumentException("Specify an available ChatGPT web model.", nameof(model));
         var slug = Aliases.TryGetValue(model, out var alias) ? alias : model;
         if (!IsAllowed(slug)) throw new SdkException(
-            "The default web model policy permits GPT-6 and GPT-5.6 Sol, plus GPT-5.5 before October 14, 2026 UTC. Set IgnoreModelRestrictions=true to attempt another backend slug.",
+            "The legacy family filter excludes this model. Enable account discovery with IgnoreModelRestrictions=true.",
             "model_restricted", HttpStatusCode.BadRequest);
         return slug;
     }
