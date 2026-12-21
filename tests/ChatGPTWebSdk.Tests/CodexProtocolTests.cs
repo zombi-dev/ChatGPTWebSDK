@@ -179,6 +179,9 @@ public sealed class CodexProtocolTests
         var current = thread.GetGoalAsync(peer.Token);
         await peer.Respond(await peer.Read("thread/goal/get"), new { goal = (string?)null });
         Assert.Null(await current);
+        var omitted = thread.GetGoalAsync(peer.Token);
+        await peer.Respond(await peer.Read("thread/goal/get"), new { });
+        Assert.Null(await omitted);
         var call = thread.CallMcpToolAsync("math","add", new() { ["a"] = 5 },peer.Token);
         var tool = await peer.Read("mcpServer/tool/call");
         Assert.Equal("t", tool["params"].Text("threadId"));

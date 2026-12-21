@@ -44,7 +44,6 @@ public sealed class CodexThread
     public async Task<CodexGoal?> GetGoalAsync(CancellationToken ct = default)
     {
         var data = await _rpc.RequestAsync("thread/goal/get", new { threadId = Id }, ct).ConfigureAwait(false);
-        if (!data.ContainsKey("goal")) throw JsonFields.Invalid();
         return data["goal"] is null ? null : ReadGoal(data);
     }
 
