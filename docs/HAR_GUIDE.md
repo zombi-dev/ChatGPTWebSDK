@@ -4,6 +4,12 @@ The supplied 2026-10-02 capture already includes 688 entries and 11 generation s
 
 Keep raw archives private even if a browser labels them sanitized. For troubleshooting, submit a synthetic fixture containing method names, route templates and the minimum response structure. Replace identifiers consistently with fake values. Remove request headers, cookies, query values, text, signed URLs and file data. Never paste a session credential into an issue or a chat.
 
+## Large and sensitive files
+
+`HarCapture.ImportAsync` scans the UTF-8 stream incrementally, including non-seekable streams. It retains the current entry, partial tokens, redacted report rows and the authentication information required for import. The reader has a 64 MiB buffer limit for an individual entry or token. Total archive size can exceed this. The report includes `HasDots` and `HasMergedChats` and only recognized route templates. Imported endpoint paths are restricted to supported routes.
+
+Keep the entire `HarImport` object private. Its `Credentials` are sensitive even if you only wanted the report. Use the local CLI's `inspect-har` subcommand to produce a report without writing an authentication file. Review any output before sharing. The [December capture matrix](HAR_COVERAGE.md) explains the difference between local replay and live checks.
+
 ## Baseline capture procedure
 
 1. Open your signed-in ChatGPT tab, then open Developer Tools > Network.

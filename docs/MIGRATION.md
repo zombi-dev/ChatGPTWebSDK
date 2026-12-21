@@ -31,6 +31,10 @@ var result = await chat.SendAsync("Continue the investigation", model, ct: ct);
 
 This example uses the default account. If the original application used a named account, construct `WebSession` with the same `ConversationScope` and credential provider. `WebSession.Connect` uses memory unless a store is passed. Application-defined thread names beginning with `__sdk_` are reserved. `web.OpenAsync(id)` binds an existing remote chat to a new local thread by default. `ReadShareAsync` returns a read-only snapshot. Opening a link never grants permission to read a chat.
 
+## Moving a redesigned chat
+
+Inspect `ConversationState.ConversationOrigin` when opening a remote conversation. Use a preset from `web.GetModelPickerAsync` when the origin is `tpp`. The session keeps the origin across turns and enforces the same choice for follow-ups. If a saved 1.x thread lacks origin metadata, refresh a linked chat with `ReconcileAsync` after checking for pending work. For a new binding, use `web.OpenAsync` and the [merged picker example](GUIDE.md#use-the-merged-chat-picker). The drop-in model string alone cannot describe a group, effort and service tier. Use the typed web client for that selection.
+
 ## Retry and privacy changes
 
 Only safe, bodyless reads have an automatic retry budget. An interrupted message or tool call can have taken effect remotely. Reconcile saved state before submitting any new work. A cancelled stream is never moved to another backend. Treat explicit result fields and the local store as private even when `ToString()` is redacted.

@@ -7,7 +7,7 @@
 | Codex OAuth HTTP | Use an explicit session provider following the [OAuth guide](OAUTH.md). |
 | ChatGPT and Dots | Use your own authorized session through `WebSession.Connect` or `IWebCredentialProvider`. An additional verification or per-message authorization requirement can still apply. |
 
-Only install an extension if you choose to export a ChatGPT web session. The SDK starts no browser. Keep private material out of chat, issue reports, command-line arguments, diagnostic output and repositories. If an export was exposed, revoke the affected session and sign in again before generating a replacement.
+Imported sessions use the SDK’s HTTP identity. Browser user-agent and client hint fields in older exports are ignored for requests. Only install an extension if you choose to export a ChatGPT web session. The SDK starts no browser. Keep private material out of chat, issue reports, command-line arguments, diagnostic output and repositories. If an export was exposed, revoke the affected session and sign in again before generating a replacement.
 
 ## Install in Chromium browsers
 

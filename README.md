@@ -79,7 +79,7 @@ await foreach (var item in api.StreamAsync(turn))
 }
 ```
 
-Run `dotnet run --project examples/Native -- --check` in a source checkout for a credential-free check. [The runnable example](examples/Native/Program.cs) also has read-only `--codex-check` and `--dot` options. `--api` and `--web` submit live prompts.
+Run `dotnet run --project examples/Native -- --check` in a source checkout for a credential-free check. [The runnable example](examples/Native/Program.cs) also has read-only `--codex-check`, `--discover` and `--dot` options. `--api` and `--web` submit live prompts.
 
 ## What changed in 2.0
 
@@ -88,6 +88,7 @@ Run `dotnet run --project examples/Native -- --check` in a source checkout for a
 | Task | Where to start |
 | --- | --- |
 | ChatGPT threads, share links and chat IDs | `web.Chat`, `web.OpenAsync`, `web.ReadShareAsync` and [chat codes](docs/GUIDE.md#open-a-chat-code) |
+| Redesigned ChatGPT chats | [Merged model picker, recent messages, stars and stream handoffs](docs/GUIDE.md#use-the-merged-chat-picker) |
 | Projects, temporary chats and attachments | [Conversation and file examples](docs/GUIDE.md#keep-a-chatgpt-conversation-per-user) |
 | Dots | [Open a verified room](docs/GUIDE.md#dots), page through history, watch changes, download attachments and query activity |
 | Codex threads, Goal Mode, MCP and CLI events | [Codex app-server](docs/GUIDE.md#codex-threads-and-goals) or [OAuth HTTP](docs/OAUTH.md) |

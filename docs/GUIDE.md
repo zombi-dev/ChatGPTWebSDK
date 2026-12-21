@@ -139,6 +139,7 @@ For images, provide the real MIME type, width and height. Use `chat.DownloadAsyn
 ## Dots
 
 ```csharp
+var availableDots = await web.Dots.ListAsync(ct: ct);
 var room = await web.Dots.OpenAsync(dotUrl, ct);
 var profile = room.Profile;
 var settings = room.Settings;
@@ -155,6 +156,7 @@ await foreach (var change in room.WatchAsync(includeCurrentPage: true, ct: ct))
 }
 ```
 
+- `ListAsync` is for a trusted account owner. Its first page includes primary status where available. Send a non-null `availableDots.Cursor` to the next call. Discovery requests no room previews. Select a profile ID or a Dot URL explicitly before opening a room.
 - Use `web.Dots.GetAsync` for just the profile, `FindByThreadAsync` or `OpenByThreadAsync` for a root thread. Binding validates membership and reserves a separate store scope. Profile and settings are snapshots. Refresh by reopening.
 - `GetPageAsync(page.Cursor, ct)` walks older messages. `GetHistoryAsync` merges overlap and removes tombstones. `WatchAsync` polls with bounded catch-up for new messages and recent revisions. Persist IDs and re-read overlapping history after disconnects. A repeated cursor or a page limit is reported explicitly.
 - `SubscribeAsync` reads the room SSE channel once. The observed ready event establishes subscription only. Unknown notification types are preserved by name. `WatchCursorAsync(messageId, ct)` reads NDJSON cursor updates for remote activity. Neither channel promises token-by-token Dot responses.
@@ -214,3 +216,41 @@ Use `ListThreadsAsync`, `ReadThreadAsync` and `ReadTurnsAsync` to inspect persis
 `web.GetAllowancesAsync` reads reported feature counts. An empty result means no reported counts. `web.GetCodexUsageAsync` and `cli.GetLimitsAsync` expose usage windows, reset times and source. `cli.GetUsageAsync` excludes estimates by default. Set `includeEstimates: true` to expose separately labelled estimates when provided. Never treat cost estimates as a remaining chat quota. Avoid displaying unknown values as zero.
 
 Catch `SdkException` and inspect `Code`, `StatusCode` and `RetryAfter`. Handle `OperationCanceledException` separately. Native HTTP has a bounded retry budget for eligible bodyless GETs with backoff and Retry-After. A delay beyond the budget surfaces the response to the caller. The `ChatGPTWebSdk` activity source records status and retry information. Configure external logging separately. Never log message objects, tokens, private paths, signed URLs or tool arguments. See [authentication](AUTHENTICATION.md) and [verification](VERIFICATION.md).
+
+## Use the merged chat picker
+
+The redesigned ChatGPT interface can offer a separate catalog for conversations with origin `tpp`. The available model, effort and service tier form one selection. Fetch them for the signed-in account. The following example expects the caller to pass the model ID, group ID and effort they chose from the picker.
+
+```csharp
+using ChatGPTWebSdk.Accounts;
+using ChatGPTWebSdk.Conversations;
+using ChatGPTWebSdk.Web;
+
+await using var web = WebSession.Connect(export, userId);
+var picker = await web.GetModelPickerAsync(ct);
+var preset = picker.Select(model, new ReasoningEffort(effort), groupId);
+var conversation = web.Chat("research");
+var reply = await conversation.SendAsync("Explain the trade-offs.", preset, ct: ct);
+var window = await conversation.GetWindowAsync(numTurns: 10, ct: ct);
+await foreach (var part in conversation.StreamAsync(WebInputMessage.User("Give one example."), preset, ct: ct))
+{
+    if (part.Update.IsTextReplacement) Console.WriteLine();
+    Console.Write(part.Update.Delta);
+}
+```
+
+- Present `picker.Presets` directly if a group has several lanes. Choose a listed preset or pass an explicit group to `Select`. Omit `serviceTier` for the advertised default. Select a different listed tier only with the user's agreement. The service enforces access and capacity.
+- Use the same kind of picker on subsequent turns, including attachments and tool rounds. For existing chats, inspect `(await conversation.GetStateAsync(ct)).ConversationOrigin`. Use a regular `ModelInfo` from `GetModelsAsync` for temporary or classic chats. A mismatched picker raises `conversation_origin_conflict`. To change the type of chat, use a new thread.
+- The history window includes visible text, attachment metadata, available paging flags and message IDs. It never changes the local branch. Use `GetStreamStatusAsync` for a status snapshot. `GetEditRevisionAsync(userMessageId)` reads the revision at the saved parent node. It does not write an edit. Native edit and regeneration use the existing branch protocol. Test them on disposable chats before relying on a new service version.
+- `StarAsync()` and `StarAsync(false)` explicitly change the star. `ListAccountChatsAsync(new WebConversationQuery { Starred = true, ConversationOrigin = "tpp", Order = "updated" })` pages through the account's starred merged chats. Use `ExcludeConversationOrigin` to omit a group.
+- `ListProjectsAsync` returns sidebar entries with independent `RecentChats.Cursor` values. Use `ListProjectChatsAsync(project.Id, project.RecentChats.Cursor)` to continue a project's previews. Stop when the cursor is null. Start from the beginning by omitting the cursor. Keep account lists and titles private.
+
+### When a reply leaves SSE
+
+An explicit stream handoff means generation may continue on the server. The SDK reads the same conversation graph immediately and then every ten seconds, up to 13 reads by default. Set `WebClientOptions.HandoffReadLimit` and `HandoffReadInterval` to tune this behavior. Zero reads leaves the turn pending. The SDK checks the submitted message IDs, turn exchange, active branch, final status and any already displayed prefix. It emits only the remaining text when confirmed. It never posts a second copy. An inconclusive result needs `ReconcileAsync` before another turn. Keep the same store and scope. A normal end of input without confirmed completion is an error.
+
+### Read historical usage
+
+`web.GetPlanLimitHistoryAsync(days: 7, ct: ct)` returns the service's coverage and as-of time. If `Source` is `Estimated`, periods are withheld unless the caller sets `includeEstimates: true`. Check each period's `AccountingComplete` separately. `UsedBasisPoints` divides by 100 to give `UsedPercent`. No plan-specific quota is inferred.
+
+`web.GetDailyUsageAsync(start, end, ct)` takes two `DateOnly` values and preserves the service's `Units` alongside model and product breakdowns. A percentage is never a token count. `web.GetLibraryUsageAsync(ct)` exposes reported byte limits and file-type and source totals. Missing data remains unknown. Account and feature availability can differ.
