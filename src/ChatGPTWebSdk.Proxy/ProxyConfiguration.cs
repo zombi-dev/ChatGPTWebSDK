@@ -9,6 +9,15 @@ public sealed class ProxyConfiguration
     public Uri BaseUri { get; init; } = new("https://chatgpt.com/");
     public WebEndpointProfile Profile { get; init; } = WebEndpointProfile.Modern;
     public string Mode { get; init; } = "apiOnly";
+    public Browser.BrowserOptions Browser { get; init; } = new();
+    public WebExecutionMode ExecutionMode => Mode?.ToLowerInvariant() switch
+    {
+        "apionly" => WebExecutionMode.ApiOnly,
+        "externalapi" => WebExecutionMode.ExternalApi,
+        "hybrid" => WebExecutionMode.Hybrid,
+        "browseronly" => WebExecutionMode.BrowserOnly,
+        _ => throw new InvalidDataException("Use apiOnly, hybrid, browserOnly or externalApi.")
+    };
     public string HttpDriver { get; init; } = "dotNet";
     public List<ProxyAccount> Accounts { get; init; } = [];
     public List<ProxyClient> Clients { get; init; } = [];
@@ -27,6 +36,7 @@ public sealed class ProxyConfiguration
             var key = Environment.GetEnvironmentVariable("CHATGPT_WEB_PROXY_KEY") ?? throw new InvalidOperationException("Set CHATGPT_WEB_CONFIG or CHATGPT_WEB_PROXY_KEY.");
             config = new()
             {
+                Mode = Environment.GetEnvironmentVariable("CHATGPT_WEB_MODE") ?? "apiOnly",
                 Accounts = [new() { Id = "default", Credentials = new()
                 {
                     AccessToken = Environment.GetEnvironmentVariable("CHATGPT_WEB_ACCESS_TOKEN"),
@@ -47,7 +57,10 @@ public sealed class ProxyConfiguration
             if (group.Any(c => !permissions.SetEquals(c.McpServers)))
                 throw new InvalidDataException("Keys sharing an account and user must have identical MCP permissions.");
         }
-        if (config.Mode is not ("apiOnly" or "externalApi") || config.HttpDriver != "dotNet") throw new InvalidDataException("Invalid web mode or HTTP driver.");
+        if (config.HttpDriver != "dotNet") throw new InvalidDataException("Invalid HTTP driver.");
+        if (config.ExecutionMode is WebExecutionMode.Hybrid or WebExecutionMode.BrowserOnly &&
+            (config.Accounts.Count != 1 || config.Clients.Count != 1))
+            throw new InvalidDataException("Interactive browser modes require one account and one trusted proxy client.");
         return config;
     }
 }
@@ -55,7 +68,7 @@ public sealed class ProxyConfiguration
 public sealed class ProxyAccount
 {
     public required string Id { get; init; }
-    public required WebCredentials Credentials { get; init; }
+    public WebCredentials Credentials { get; init; } = new();
 }
 public sealed class ProxyClient
 {

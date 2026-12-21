@@ -17,7 +17,7 @@ if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URL
 var config = ProxyConfiguration.Load();
 using var http = WebHttpClient.Create();
 builder.Services.AddSingleton<IConversationStore>(new FileConversationStore(config.SessionDirectory));
-builder.Services.AddSingleton(sp => new ChatGptWebTransport(http, new StaticWebCredentialProvider(config.Accounts.ToDictionary(a => a.Id, a => a.Credentials)), new() { BaseUri = config.BaseUri, Endpoints = config.Profile, IgnoreModelRestrictions = config.IgnoreModelRestrictions }));
+builder.Services.AddSingleton(sp => new ChatGptWebTransport(http, new StaticWebCredentialProvider(config.Accounts.ToDictionary(a => a.Id, a => a.Credentials)), new() { Mode = config.ExecutionMode, Browser = config.Browser, BaseUri = config.BaseUri, Endpoints = config.Profile, IgnoreModelRestrictions = config.IgnoreModelRestrictions }));
 builder.Services.AddSingleton(sp => new ChatGptWebClient(sp.GetRequiredService<ChatGptWebTransport>(), sp.GetRequiredService<IConversationStore>(), new McpConversationOptions
 {
     Servers = config.Mcp.Servers, MaxToolRounds = config.Mcp.MaxToolRounds, MaxToolCalls = config.Mcp.MaxToolCalls,
@@ -130,9 +130,16 @@ app.MapPost("/web/regenerate", async (HttpContext ctx) =>
 });
 app.MapGet("/capabilities", () => Results.Json(new
 {
-    transport = "chatgpt-web-http", mode = config.Mode, httpDriver = config.HttpDriver, liveVerified = false,
+    transport = config.ExecutionMode switch
+    {
+        WebExecutionMode.BrowserOnly => "chatgpt-web-browser",
+        WebExecutionMode.Hybrid => "chatgpt-web-hybrid",
+        _ => "chatgpt-web-http"
+    }, mode = config.Mode, httpDriver = config.HttpDriver, liveVerified = false,
     spec = new { ApiCatalog.Current.SpecVersion, ApiCatalog.Current.Sha256, operationCount = ApiCatalog.Current.Operations.Length },
-    webMappings = new[] { "responses.create", "responses.retrieve/delete/input_items (local)", "chat.completions.create", "models.list/retrieve", "files.create/retrieve/list/content", "images.generate/edit (one image)", "conversations.create/retrieve/update/delete/items.list/items.retrieve", "conversation.link/rename/archive/delete/reconcile/edit/regenerate" },
+    webMappings = config.ExecutionMode == WebExecutionMode.BrowserOnly
+        ? new[] { "responses.create (text)", "responses.retrieve/delete/input_items (local)", "chat.completions.create (text)", "models.list/retrieve (session permitting)" }
+        : new[] { "responses.create", "responses.retrieve/delete/input_items (local)", "chat.completions.create", "models.list/retrieve", "files.create/retrieve/list/content", "images.generate/edit (one image)", "conversations.create/retrieve/update/delete/items.list/items.retrieve", "conversation.link/rename/archive/delete/reconcile/edit/regenerate" },
     mcp = new { configuredServers = config.Mcp.Servers.Count, transports = new[] { "stdio", "streamableHttp", "sse" }, automaticToolLoop = true, hiddenFromApplicationOutput = true },
     unsupportedBehavior = "Unmapped API operations and controls return 501. No platform API fallback or automatic generation/tool retry."
 

@@ -65,9 +65,9 @@ public sealed class DropInTests
         Assert.Equal(501, error.Status); Assert.Empty(handler.Turns);
     }
     [Fact]
-    public void Browser_only_mode_fails_at_initialization()
+    public void Unknown_mode_fails_at_initialization()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ChatGPTWebRuntime(new() { Mode = (ChatGPTWebMode)2, Credentials = new StaticWebCredentialProvider("account", new()) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChatGPTWebRuntime(new() { Mode = (ChatGPTWebMode)99, Credentials = new StaticWebCredentialProvider("account", new()) }));
     }
     [Fact]
     public async Task RealTime_is_guarded_before_a_socket_or_paid_API_can_open()
