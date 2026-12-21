@@ -36,14 +36,14 @@ public sealed record McpServerConfiguration
             throw new ArgumentException("Invalid MCP SSE resumption limits.");
         var sources = (Endpoint is null ? 0 : 1) + (Command is null ? 0 : 1) + (Client is null ? 0 : 1);
         if (sources != 1) throw new ArgumentException("Each MCP server needs exactly one endpoint, command or existing client.");
-        if (Endpoint is { } endpoint && (!endpoint.IsAbsoluteUri || endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length > 0 || endpoint.Fragment.Length > 0))
-            throw new ArgumentException("MCP endpoints must be absolute HTTP(S) URLs without user information or fragments.");
+        if (Endpoint is { } endpoint && (!endpoint.IsAbsoluteUri || endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && endpoint.IsLoopback) || endpoint.UserInfo.Length > 0 || endpoint.Fragment.Length > 0))
+            throw new ArgumentException("MCP endpoints require HTTPS or loopback HTTP without user information or fragments.");
         if (Endpoint is not null && Transport == McpWebTransport.Stdio || Command is not null && Transport is not (McpWebTransport.Stdio or McpWebTransport.Auto))
             throw new ArgumentException("The MCP transport does not match its connection settings.");
         if (Command is not null && (string.IsNullOrWhiteSpace(Command) || Command.Any(char.IsControl))) throw new ArgumentException("Invalid MCP command.");
         if (AllowedTools?.Any(string.IsNullOrWhiteSpace) == true || AllowedTools?.Distinct(StringComparer.Ordinal).Count() != AllowedTools?.Count)
             throw new ArgumentException("MCP tool allowlists require unique, nonempty names.");
-        if (Headers.Any(h => string.IsNullOrWhiteSpace(h.Key) || h.Key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') || h.Value.Any(c => c is '\r' or '\n')))
+        if (Headers.Any(h => h.Key.Equals("Host", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(h.Key) || h.Key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') || h.Value.Any(c => c is '\r' or '\n')))
             throw new ArgumentException("Invalid MCP headers.");
     }
 

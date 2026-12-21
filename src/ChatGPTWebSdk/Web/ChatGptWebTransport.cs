@@ -20,9 +20,9 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
         System.Text.Encoding.UTF8.GetBytes(CookieFingerprint(value) + "\n" + value.AccessToken + "\n" + value.UserAgent + "\n" +
             System.Text.Json.JsonSerializer.Serialize(value.Headers.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)))));
 
-    private async Task<WebCredentials> GetCredentialsAsync(string account, CancellationToken ct)
+    private async Task<WebCredentials> GetCredentialsAsync(string account, CancellationToken ct, WebCredentials? source = null)
     {
-        var value = await credentials.GetAsync(account, ct).ConfigureAwait(false);
+        var value = source ?? await credentials.GetAsync(account, ct).ConfigureAwait(false);
         if (_authorizedCredentials.TryGetValue(account, out var cachedAuth) && cachedAuth.Source == CredentialFingerprint(value) && (cachedAuth.Credentials.ExpiresAt is null || cachedAuth.Credentials.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))) return cachedAuth.Credentials;
         if (!string.IsNullOrWhiteSpace(value.AccessToken) && (value.ExpiresAt is null || value.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))) return value;
         if (string.IsNullOrWhiteSpace(value.CookieHeader) && value.Cookies.Count == 0) throw new SdkException("A current access token or session cookies are required.", "authentication_required");
@@ -149,12 +149,12 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
     public async Task<WebTurnStream> OpenTurnAsync(string account, JsonObject body, CancellationToken ct = default)
     {
         body["model"] = ModelPolicy.Resolve(body["model"]?.GetValue<string>() ?? "");
-        var value = await GetCredentialsAsync(account, ct).ConfigureAwait(false);
+        var source = await credentials.GetAsync(account, ct).ConfigureAwait(false);
+        var value = await GetCredentialsAsync(account, ct, source).ConfigureAwait(false);
         JsonNode? requirements = null;
         var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (_options.FetchRequirements && _options.SentinelSessionProvider is not null)
         {
-            var source = await credentials.GetAsync(account, ct).ConfigureAwait(false);
             var authorized = await _options.SentinelSessionProvider.GetSessionAsync(account, value, (JsonObject)body.DeepClone(), ct).ConfigureAwait(false);
             if (!authorized.Sentinel.IsCurrent) throw new SdkException("The provider returned expired Sentinel credentials.", "expired_sentinel_session");
             value = new WebCredentials { AccessToken = authorized.Credentials.AccessToken, CookieHeader = authorized.Credentials.CookieHeader, UserAgent = authorized.Credentials.UserAgent,

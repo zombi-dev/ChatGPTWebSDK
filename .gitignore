@@ -14,3 +14,8 @@ node_modules/
 .idea/
 .vs/
 TestResults/
+
+.local/
+*.auth.json
+authentication.txt
+smoke-report.json

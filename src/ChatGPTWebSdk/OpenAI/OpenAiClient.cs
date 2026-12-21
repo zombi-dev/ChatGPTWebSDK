@@ -94,7 +94,7 @@ public sealed class OpenAiClient
         var query = string.Join("&", request.Query.Where(q => q.Value is not null).Select(q => Uri.EscapeDataString(q.Key) + "=" + Uri.EscapeDataString(q.Value!)));
         if (query.Length > 0) path += (path.Contains('?') ? "&" : "?") + query;
         var token = await _credential(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(token)) throw new SdkException("An API key is required for the official API transport.", "authentication_required");
+        if (string.IsNullOrWhiteSpace(token) || token.Any(char.IsControl)) throw new SdkException("An API key is required for the official API transport.", "authentication_required");
         var message = new HttpRequestMessage(new HttpMethod(op.Method), HttpProtocol.RelativeUri(_baseUri, path));
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if ((op.Path.StartsWith("/assistants", StringComparison.Ordinal) || op.Path.StartsWith("/threads", StringComparison.Ordinal)) &&
