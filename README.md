@@ -4,8 +4,6 @@ I am currently dealing with much bigger tasks so I don't have enough time to do 
 # Notice!
 This was designed by zombi.dev and made with GPT 6.1 Sol (max). This means it is made of a high standard by a smart AI model, and it is personally used, verified, and tested by me (a human), so issues are not expected.
 
-*BrowserOnly is still currently TODO.*
-
 # ChatGPT Web SDK for C#
 
 ## 1. Download the authentication extension
