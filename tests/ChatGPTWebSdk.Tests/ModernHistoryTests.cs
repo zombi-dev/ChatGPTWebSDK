@@ -25,6 +25,35 @@ public sealed class ModernHistoryTests
         """);
 
     [Fact]
+    public async Task RefreshImportsOriginAndParentOnlyForConfirmedIdleBranch()
+    {
+        var graph = Graph();
+        graph.Remove("conversation_origin");
+        using var http = new HttpClient(new RecordingHandler((_, _) => Task.FromResult(FakeWebHandler.Json(graph))));
+        await using var session = Session(http);
+        var chat = session.Chat();
+        await session.Client.LinkAsync(chat.Scope, "chat");
+        Assert.Null((await chat.GetStateAsync()).ConversationOrigin);
+        graph["conversation_origin"] = "tpp";
+        graph["current_node"] = "followup";
+        graph["mapping"]!["followup"] = JsonFields.Parse("""
+            {"parent":"answer","message":{"id":"followup","author":{"role":"assistant"},"status":"in_progress",
+              "content":{"content_type":"text","parts":["next"]}}}
+            """);
+        await Assert.ThrowsAsync<SdkException>(() => chat.RefreshAsync());
+        Assert.Equal("answer", (await chat.GetStateAsync()).ParentMessageId);
+        graph["mapping"]!["followup"]!["message"]!["status"] = "finished_successfully";
+        await chat.RefreshAsync();
+        var refreshed = await chat.GetStateAsync();
+        Assert.Equal("tpp", refreshed.ConversationOrigin);
+        Assert.Equal("followup", refreshed.ParentMessageId);
+        Assert.Equal("next", refreshed.History.Last().Text);
+        graph["conversation_id"] = "other";
+        await Assert.ThrowsAsync<SdkException>(() => chat.RefreshAsync());
+        Assert.Equal("chat", (await chat.GetStateAsync()).ConversationId);
+    }
+
+    [Fact]
     public async Task ViewsDoNotOverwriteTheBoundGraph()
     {
         using var http = new HttpClient(new RecordingHandler((req, _) =>

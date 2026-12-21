@@ -149,6 +149,7 @@ public sealed partial class WebConversation
         (_session, Scope, _context) = (session, scope, context);
     }
     public Task<ConversationState> GetStateAsync(CancellationToken ct = default) => _session.Client.GetStateAsync(Scope, ct);
+    public Task RefreshAsync(CancellationToken ct = default) => _session.Client.RefreshAsync(Scope, ct);
     public Task ReconcileAsync(CancellationToken ct = default) => _session.Client.ReconcileAsync(Scope, ct);
     public Task RenameAsync(string title, CancellationToken ct = default) => !string.IsNullOrWhiteSpace(title) ?
         _session.Client.UpdateConversationAsync(Scope, title, ct: ct) : throw new ArgumentException("A title is required.");

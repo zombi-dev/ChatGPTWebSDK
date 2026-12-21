@@ -420,6 +420,28 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         await lease.SaveAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Adopt the current remote branch for an idle linked chat, preserving confirmed local responses.</summary>
+    public async Task RefreshAsync(ConversationScope scope, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await using var operation = await store.AcquireAsync(new(scope.AccountId, scope.UserId,
+            "__sdk_operation_" + scope.StorageKey), ct).ConfigureAwait(false);
+        await using var lease = await LeaseAsync(scope, false, ct).ConfigureAwait(false);
+        var state = lease.State;
+        if (state.RequiresReconciliation) throw new ConversationReconciliationException();
+        var id = state.ConversationId ?? throw new SdkException("Link or start a chat first.", "conversation_required");
+        if (state.VisibleHistory != null || state.McpExecutions.Any(m => !m.Delivered))
+            throw new UnsupportedWebFeatureException("replacing locally mediated MCP history with a remote transcript");
+        var remote = await transport.GetConversationAsync(scope.AccountId, id, ct).ConfigureAwait(false);
+        if (remote.Text("conversation_id") != id && remote.Text("id") != id)
+            throw new SdkException("The service did not identify the requested chat.", "conversation_mismatch");
+        var latest = Branch(remote)[^1]["message"];
+        if (latest.Text("status") == "in_progress")
+            throw new SdkException("Remote generation is still in progress.", "remote_generation_incomplete");
+        ImportBranch(state, remote, id);
+        await lease.SaveAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task ReconcileAsync(ConversationScope scope, CancellationToken ct = default)
     {
         await using var lease = await LeaseAsync(scope, null, ct).ConfigureAwait(false);
