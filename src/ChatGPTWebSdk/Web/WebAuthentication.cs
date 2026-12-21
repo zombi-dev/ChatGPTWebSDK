@@ -61,12 +61,15 @@ public static class WebAuthentication
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (name, value) in export.Headers)
                 if (!AllowedHeaders.Contains(name) || !HeaderValue(value) || !headers.TryAdd(name, value)) throw Invalid();
+            // Read 1.x export metadata for compatibility. Native HTTP must not claim browser client hints.
+            foreach (var name in headers.Keys.Where(k => k.StartsWith("sec-ch-", StringComparison.OrdinalIgnoreCase)).ToArray())
+                headers.Remove(name);
             var cookies = export.Cookies.Where(c => c.ExpiresAt is null || c.ExpiresAt > DateTimeOffset.UtcNow).ToArray();
             var jwtExpiry = ReadAccessTokenExpiry(export.AccessToken);
             var expiry = jwtExpiry is { } jwt && (export.ExpiresAt is null || jwt < export.ExpiresAt) ? jwt : export.ExpiresAt;
             return new()
             {
-                AccessToken = export.AccessToken, ExpiresAt = expiry, UserAgent = export.UserAgent, Headers = headers, Cookies = cookies,
+                AccessToken = export.AccessToken, ExpiresAt = expiry, Headers = headers, Cookies = cookies,
                 CookieHeader = CookieHeader(cookies, new Uri("https://chatgpt.com/"))
             };
         }
