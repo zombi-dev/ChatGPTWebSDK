@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.Protocol;
 using ChatGPTWebSdk.Storage;
 using ChatGPTWebSdk.Web;
@@ -9,43 +8,6 @@ namespace ChatGPTWebSdk.Tests;
 
 public sealed class BundleAndStreamTests
 {
-    [Fact]
-    public void Packaged_browser_is_resolved_relative_to_its_manifest()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "websdk-bundle-" + Guid.NewGuid());
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(directory, "engine"));
-            File.WriteAllText(Path.Combine(directory, "engine", "browser"), "synthetic executable");
-            File.WriteAllText(Path.Combine(directory, "browser.json"), new JsonObject { ["version"] = 1, ["platform"] = BundledBrowser.Platform, ["relativeExecutable"] = "engine/browser" }.ToJsonString());
-            Assert.Equal(Path.Combine(directory, "engine", "browser"), BundledBrowser.FindExecutable(directory));
-        }
-        finally { TestDirectory.Delete(directory); }
-    }
-
-    [Theory]
-    [InlineData("missing")]
-    [InlineData("../escape")]
-    [InlineData("/absolute")]
-    [InlineData("engine/../../escape")]
-    [InlineData("")]
-    [InlineData("wrong-platform")]
-    [InlineData("invalid-json")]
-    [InlineData("wrong-version")]
-    [InlineData("missing-manifest")]
-    public void Invalid_browser_bundles_fail_with_a_repairable_error(string kind)
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "websdk-bundle-" + Guid.NewGuid());
-        try
-        {
-            Directory.CreateDirectory(directory);
-            var manifest = new JsonObject { ["version"] = kind == "wrong-version" ? 2 : 1, ["platform"] = kind == "wrong-platform" ? "unavailable-platform" : BundledBrowser.Platform, ["relativeExecutable"] = kind };
-            if (kind != "missing-manifest") File.WriteAllText(Path.Combine(directory, "browser.json"), kind == "invalid-json" ? "invalid" : manifest.ToJsonString());
-            Assert.Equal("sentinel_browser_unavailable", Assert.Throws<SdkException>(() => BundledBrowser.FindExecutable(directory)).Code);
-        }
-        finally { TestDirectory.Delete(directory); }
-    }
-
     [Theory]
     [InlineData(1, "ASCII")]
     [InlineData(1, "emoji 😀 split")]

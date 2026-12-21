@@ -13,7 +13,7 @@ public sealed class UnsupportedWebFeatureException(string feature) : SdkExceptio
     "unsupported_web_feature", HttpStatusCode.NotImplemented);
 
 public sealed class WebChallengeException(string challenge) : SdkException(
-    $"ChatGPT requires {challenge}. Select Hybrid or supply fresh authorized answers through an external session/challenge provider.",
+    $"ChatGPT requires {challenge}. Complete verification with the service or use an authorized API backend. The SDK cannot perform interactive verification.",
     "web_challenge_required", HttpStatusCode.Forbidden);
 
 public sealed class ConversationReconciliationException() : SdkException(

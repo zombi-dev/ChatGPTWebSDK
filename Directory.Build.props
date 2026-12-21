@@ -4,7 +4,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <PlaywrightPlatform>all</PlaywrightPlatform>
+    <Authors>zombi.dev</Authors>
+    <PackageProjectUrl>https://github.com/zombi-dev/ChatGPTWebSDK</PackageProjectUrl>
+    <PackageTags>openai;chatgpt;codex;dots;mcp;streaming;csharp</PackageTags>
+    <PackageReleaseNotes>See https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/RELEASE_NOTES.md</PackageReleaseNotes>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</Version>
     <RepositoryUrl>https://github.com/zombi-dev/ChatGPTWebSDK</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

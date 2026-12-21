@@ -3,7 +3,6 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
-using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.Protocol;
 using ChatGPTWebSdk.Storage;
 using ChatGPTWebSdk.Web;
@@ -22,7 +21,7 @@ internal static class SmokeCheck
         ["gpt-5-5", "gpt-5-5-thinking", "gpt-5-5-instant", "gpt-5.5-wm"]
     ];
 
-    internal static async Task<JsonObject> RunAsync(string? authentication, BrowserSentinelOptions browser, bool apiOnly = true,
+    internal static async Task<JsonObject> RunAsync(string? authentication,
         HttpClient? http = null, WebEndpointProfile? endpoints = null, CancellationToken ct = default)
     {
         var report = new JsonObject { ["schema"] = 1, ["status"] = "blocked", ["code"] = "authentication_missing", ["catalog"] = new JsonArray(), ["models"] = new JsonArray() };
@@ -34,7 +33,7 @@ internal static class SmokeCheck
             {
                 Credentials = new StaticWebCredentialProvider("monitor", WebAuthentication.Import(authentication)), AccountId = "monitor", UserId = "daily-example",
                 ConversationStore = new InMemoryConversationStore(), TemporaryChat = true, HttpClient = http,
-                Mode = apiOnly ? ChatGPTWebMode.ApiOnly : ChatGPTWebMode.Hybrid, Browser = browser,
+                Mode = ChatGPTWebMode.ApiOnly,
                 Endpoints = endpoints ?? WebEndpointProfile.Modern, RequestTimeout = TimeSpan.FromMinutes(3)
             });
         }

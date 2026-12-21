@@ -17,10 +17,9 @@
     <Compile Include="../../third_party/openai-dotnet/OpenAI/src/**/*.cs" LinkBase="Upstream" />
     <Compile Include="../../third_party/openai-dotnet/OpenAI.Responses/src/**/*.cs" LinkBase="Upstream/Responses" />
     <ProjectReference Include="../ChatGPTWebSdk/ChatGPTWebSdk.csproj" />
-    <ProjectReference Include="../ChatGPTWebSdk.Browser/ChatGPTWebSdk.Browser.csproj" />
     <PackageReference Include="System.ClientModel" Version="1.16.0" />
-    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.12" />
-    <PackageReference Include="System.Net.ServerSentEvents" Version="10.0.12" />
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.15" />
+    <PackageReference Include="System.Net.ServerSentEvents" Version="10.0.15" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../third_party/openai-dotnet/LICENSE" Pack="true" PackagePath="licenses/" />
   </ItemGroup>

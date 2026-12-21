@@ -8,7 +8,6 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.Capture;
 using ChatGPTWebSdk.Compatibility;
 using ChatGPTWebSdk.Protocol;
@@ -23,8 +22,7 @@ namespace ChatGPTWebSdk.Native;
 namespace OpenAI;
 #endif
 
-public enum ChatGPTWebMode { ExternalApi = 0, Hybrid = 1, BrowserOnly = 2, ApiOnly = 3 }
-public enum ChatGPTWebHttpDriver { DotNet, SystemCurl }
+public enum ChatGPTWebMode { ExternalApi = 0, ApiOnly = 3 }
 
 public sealed class ChatGPTWebRuntimeOptions
 {
@@ -34,15 +32,11 @@ public sealed class ChatGPTWebRuntimeOptions
     public string? ClientKey { get; init; }
     public IReadOnlyDictionary<string, ConversationScope>? Clients { get; init; }
     public ChatGPTWebMode Mode { get; init; } = ChatGPTWebMode.ApiOnly;
-    private ChatGPTWebHttpDriver? _httpDriver;
-    public ChatGPTWebHttpDriver HttpDriver { get => _httpDriver ?? (Mode == ChatGPTWebMode.ApiOnly ? ChatGPTWebHttpDriver.DotNet : ChatGPTWebHttpDriver.SystemCurl); init => _httpDriver = value; }
-    public string CurlExecutable { get; init; } = "curl";
     public Uri BaseUri { get; init; } = new("https://chatgpt.com/");
     public HttpClient? HttpClient { get; init; }
     public string SessionDirectory { get; init; } = ".sessions";
     public IConversationStore? ConversationStore { get; init; }
     public WebEndpointProfile Endpoints { get; init; } = WebEndpointProfile.Modern;
-    public BrowserSentinelOptions Browser { get; init; } = new();
     public IWebSentinelSessionProvider? SentinelSessionProvider { get; init; }
     public IWebSentinelChallengeProvider? SentinelChallengeProvider { get; init; }
     public IWebRequirementsBodyProvider? RequirementsBodyProvider { get; init; }
@@ -62,8 +56,6 @@ public sealed class ChatGPTWebRuntime : IDisposable, IAsyncDisposable
     private readonly IReadOnlyDictionary<string, ConversationScope> _clients;
     private readonly HttpClientPipelineTransport _transport;
     private readonly HttpClient _compatibilityHttp;
-    private readonly IWebSentinelSessionProvider? _sentinel;
-    private readonly bool _ownsSentinel;
     private readonly AsyncLocal<MessageMcpScope?> _messageMcp = new();
     private bool _disposed;
     public string ClientKey { get; }
@@ -73,8 +65,7 @@ public sealed class ChatGPTWebRuntime : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Credentials);
-        if (!Enum.IsDefined(options.Mode) || !Enum.IsDefined(options.HttpDriver)) throw new ArgumentOutOfRangeException(nameof(options), "Unknown web mode or HTTP driver.");
-        if (options.Mode == ChatGPTWebMode.BrowserOnly) throw new NotSupportedException("Browser-only mode is reserved and is not implemented.");
+        if (!Enum.IsDefined(options.Mode)) throw new ArgumentOutOfRangeException(nameof(options));
         _options = options;
         new WebChatContext { ProjectId = options.ProjectId, TemporaryChat = options.TemporaryChat }.ResolveGizmoId();
         if (options.RequestTimeout <= TimeSpan.Zero) throw new ArgumentException("RequestTimeout must be positive.");
@@ -82,15 +73,8 @@ public sealed class ChatGPTWebRuntime : IDisposable, IAsyncDisposable
             options.Clients is null ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant() : throw new ArgumentException("Set ClientKey when configuring multiple application users."));
         _clients = options.Clients ?? new Dictionary<string, ConversationScope> { [ClientKey] = new(options.AccountId, options.UserId) };
         if (!_clients.ContainsKey(ClientKey)) throw new ArgumentException("ClientKey must identify a configured application user.");
-        _http = options.HttpClient ?? (options.HttpDriver == ChatGPTWebHttpDriver.SystemCurl ? WebHttpClient.CreateCurl(options.CurlExecutable) : WebHttpClient.Create());
-        var sentinel = options.SentinelSessionProvider ?? options.Mode switch
-        {
-            ChatGPTWebMode.ApiOnly => new HttpSentinelProvider(_http, new() { BaseUri = options.BaseUri, Endpoints = options.Endpoints }),
-            ChatGPTWebMode.Hybrid => new BrowserSentinelProvider(options.Browser),
-            _ => null
-        };
-        _sentinel = sentinel; _ownsSentinel = options.SentinelSessionProvider is null;
-        var transport = new ChatGptWebTransport(_http, options.Credentials, new() { BaseUri = options.BaseUri, Endpoints = options.Endpoints, SentinelSessionProvider = sentinel, IgnoreModelRestrictions = options.IgnoreModelRestrictions,
+        _http = options.HttpClient ?? WebHttpClient.Create();
+        var transport = new ChatGptWebTransport(_http, options.Credentials, new() { BaseUri = options.BaseUri, Endpoints = options.Endpoints, SentinelSessionProvider = options.SentinelSessionProvider, IgnoreModelRestrictions = options.IgnoreModelRestrictions,
             SentinelChallengeProvider = options.SentinelChallengeProvider, RequirementsBodyProvider = options.RequirementsBodyProvider });
         var store = options.ConversationStore ?? new FileConversationStore(options.SessionDirectory);
         Web = options.Mcp is null ? new(transport, store) : new(transport, store, options.Mcp);
@@ -136,36 +120,28 @@ public sealed class ChatGPTWebRuntime : IDisposable, IAsyncDisposable
         options.RetryPolicy = new ClientRetryPolicy(0);
         options.NetworkTimeout = _options.RequestTimeout;
     }
-    /// <summary>Loads HTTP metadata or the browser session ahead of a send without requesting challenge answers.</summary>
+    /// <summary>Preflight account authentication and model discovery. Never starts a conversation.</summary>
     public async Task WarmUpAsync(string? accountId = null, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_sentinel is not HttpSentinelProvider && _sentinel is not BrowserSentinelProvider) return;
-        var account = accountId ?? _clients[ClientKey].AccountId;
-        var credentials = await _options.Credentials.GetAsync(account, ct).ConfigureAwait(false);
-        if (_sentinel is HttpSentinelProvider api) await api.WarmUpAsync(account, credentials, ct).ConfigureAwait(false);
-        else if (_sentinel is BrowserSentinelProvider browser) await browser.WarmUpAsync(account, credentials, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (Mode == ChatGPTWebMode.ApiOnly)
+            await Web.Transport.GetModelsAsync(accountId ?? _clients[ClientKey].AccountId, ct).ConfigureAwait(false);
     }
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
     public async ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         _disposed = true;
         try { await Web.DisposeAsync().ConfigureAwait(false); }
         finally
         {
-            try
-            {
-                if (_ownsSentinel && _sentinel is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
-                else if (_ownsSentinel && _sentinel is IDisposable synchronous) synchronous.Dispose();
-            }
-            finally
-            {
-                _compatibilityHttp.Dispose(); if (_options.HttpClient is null) _http.Dispose();
-                ChatGPTWeb.Unconfigure(this);
-            }
+            _compatibilityHttp.Dispose();
+            if (_options.HttpClient is null) _http.Dispose();
+            ChatGPTWeb.Unconfigure(this);
         }
     }
+    private int _disposeStarted;
     private sealed class MessageMcpScope(ChatGPTWebRuntime owner, McpScopeOptions options, MessageMcpScope? parent) : IDisposable
     {
         private int _used;
@@ -223,39 +199,39 @@ public static class ChatGPTWeb
     }
     /// <summary>Initializes from the one string copied by the Chromium or Firefox authentication extension.</summary>
     public static ChatGPTWebRuntime Initialize(string authenticationString, string sessionDirectory = ".sessions",
-        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, BrowserSentinelOptions? browser = null, string accountId = "default", string? projectId = null, bool temporaryChat = false) =>
+        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, string accountId = "default", string? projectId = null, bool temporaryChat = false) =>
         Initialize(new ChatGPTWebRuntimeOptions
         {
             Credentials = new StaticWebCredentialProvider(accountId, WebAuthentication.Import(authenticationString)),
-            AccountId = accountId, UserId = userId, SessionDirectory = sessionDirectory, Mode = mode, Browser = browser ?? new(), ProjectId = projectId, TemporaryChat = temporaryChat
+            AccountId = accountId, UserId = userId, SessionDirectory = sessionDirectory, Mode = mode, ProjectId = projectId, TemporaryChat = temporaryChat
         });
     public static void Configure(ChatGPTWebRuntime runtime) => Interlocked.Exchange(ref _current, runtime ?? throw new ArgumentNullException(nameof(runtime)));
     /// <summary>Opt out of the default web model restrictions when initializing from an extension export.</summary>
     public static ChatGPTWebRuntime Initialize(string authenticationString, bool ignoreModelRestrictions, string sessionDirectory = ".sessions",
-        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, BrowserSentinelOptions? browser = null, string accountId = "default", string? projectId = null, bool temporaryChat = false, McpConversationOptions? mcp = null) =>
+        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, string accountId = "default", string? projectId = null, bool temporaryChat = false, McpConversationOptions? mcp = null) =>
         Initialize(new ChatGPTWebRuntimeOptions
         {
             Credentials = new StaticWebCredentialProvider(accountId, WebAuthentication.Import(authenticationString)), IgnoreModelRestrictions = ignoreModelRestrictions, Mcp = mcp,
-            AccountId = accountId, UserId = userId, SessionDirectory = sessionDirectory, Mode = mode, Browser = browser ?? new(), ProjectId = projectId, TemporaryChat = temporaryChat
+            AccountId = accountId, UserId = userId, SessionDirectory = sessionDirectory, Mode = mode, ProjectId = projectId, TemporaryChat = temporaryChat
         });
     /// <summary>Initializes extension authentication and registered MCP servers for automatic conversation tool calls.</summary>
     public static ChatGPTWebRuntime Initialize(string authenticationString, McpConversationOptions mcp, string sessionDirectory = ".sessions",
-        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, BrowserSentinelOptions? browser = null, string accountId = "default", string? projectId = null, bool temporaryChat = false) =>
+        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, string accountId = "default", string? projectId = null, bool temporaryChat = false) =>
         Initialize(new ChatGPTWebRuntimeOptions
         {
             Credentials = new StaticWebCredentialProvider(accountId, WebAuthentication.Import(authenticationString)), Mcp = mcp,
-            AccountId = accountId, UserId = userId, SessionDirectory = sessionDirectory, Mode = mode, Browser = browser ?? new(), ProjectId = projectId, TemporaryChat = temporaryChat
+            AccountId = accountId, UserId = userId, SessionDirectory = sessionDirectory, Mode = mode, ProjectId = projectId, TemporaryChat = temporaryChat
         });
     internal static void Unconfigure(ChatGPTWebRuntime runtime) => Interlocked.CompareExchange(ref _current, null, runtime);
     public static Task<ChatGPTWebRuntime> InitializeFromHarAsync(string harPath, string sessionDirectory,
-        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, BrowserSentinelOptions? browser = null, CancellationToken ct = default) =>
-        InitializeFromHarAsync(harPath, sessionDirectory, false, userId, mode, browser, ct);
+        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, CancellationToken ct = default) =>
+        InitializeFromHarAsync(harPath, sessionDirectory, false, userId, mode, ct);
     public static async Task<ChatGPTWebRuntime> InitializeFromHarAsync(string harPath, string sessionDirectory, bool ignoreModelRestrictions,
-        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, BrowserSentinelOptions? browser = null, CancellationToken ct = default)
+        string userId = "default", ChatGPTWebMode mode = ChatGPTWebMode.ApiOnly, CancellationToken ct = default)
     {
         await using var input = File.OpenRead(harPath);
         var capture = await HarCapture.ImportAsync(input, ct).ConfigureAwait(false);
         return Initialize(new() { Credentials = new StaticWebCredentialProvider("default", capture.Credentials), SessionDirectory = sessionDirectory,
-            UserId = userId, Mode = mode, Endpoints = capture.Endpoints, Browser = browser ?? new(), IgnoreModelRestrictions = ignoreModelRestrictions });
+            UserId = userId, Mode = mode, Endpoints = capture.Endpoints, IgnoreModelRestrictions = ignoreModelRestrictions });
     }
 }

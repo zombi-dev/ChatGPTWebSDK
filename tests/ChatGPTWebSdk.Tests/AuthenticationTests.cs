@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.Web;
 using OpenAI;
 
@@ -31,9 +30,7 @@ public sealed class AuthenticationTests
         Assert.Equal("en-GB", value.Headers["oai-language"]);
         Assert.DoesNotContain("synthetic-session", value.ToString());
         Assert.DoesNotContain("synthetic-session", cookie.ToString());
-        var browser = BrowserSentinelProvider.ToBrowserCookie(cookie);
-        Assert.True(browser.HttpOnly); Assert.True(browser.Secure); Assert.Equal(".chatgpt.com", browser.Domain);
-        Assert.Equal(Microsoft.Playwright.SameSiteAttribute.Lax, browser.SameSite);
+        Assert.True(cookie.HttpOnly); Assert.True(cookie.Secure);
     }
 
     [Fact]

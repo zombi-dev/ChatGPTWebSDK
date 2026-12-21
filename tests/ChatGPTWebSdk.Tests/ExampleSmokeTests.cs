@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.Web;
 using QuickStart;
 
@@ -30,7 +29,7 @@ public sealed class ExampleSmokeTests
             }
         };
         using var http = new HttpClient(handler);
-        var report = await SmokeCheck.RunAsync(Authentication(), new(), apiOnly: true, http: http, endpoints: new());
+        var report = await SmokeCheck.RunAsync(Authentication(), http: http, endpoints: new());
         Assert.Equal("passed", report["status"]!.GetValue<string>()); Assert.Equal(2, handler.Turns.Count);
         Assert.True(handler.Turns.All(t => t.Body["history_and_training_disabled"]!.GetValue<bool>()));
         Assert.Equal("example-conversation", handler.Turns[1].Body["conversation_id"]!.GetValue<string>());
@@ -44,7 +43,7 @@ public sealed class ExampleSmokeTests
     {
         using var handler = new RecordingHandler((r, c) => Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent("fixture-secret-token and private conversation") }));
         using var http = new HttpClient(handler);
-        var report = await SmokeCheck.RunAsync(Authentication(), new(), apiOnly: true, http: http);
+        var report = await SmokeCheck.RunAsync(Authentication(), http: http);
         Assert.Equal(expected, report["status"]!.GetValue<string>());
         Assert.DoesNotContain("fixture-secret-token", report.ToJsonString()); Assert.DoesNotContain("private conversation", report.ToJsonString());
     }
@@ -52,7 +51,7 @@ public sealed class ExampleSmokeTests
     [InlineData(null, "authentication_missing")][InlineData("", "authentication_missing")][InlineData("not-an-export", "authentication_invalid")]
     public async Task Missing_and_invalid_authentication_produce_a_sanitized_blocked_report(string? auth, string code)
     {
-        var report = await SmokeCheck.RunAsync(auth, new(), apiOnly: true);
+        var report = await SmokeCheck.RunAsync(auth);
         Assert.Equal("blocked", report["status"]!.GetValue<string>()); Assert.Equal(code, report["code"]!.GetValue<string>());
     }
     [Theory]
@@ -60,7 +59,7 @@ public sealed class ExampleSmokeTests
     public async Task Changed_model_schema_is_a_confirmed_example_failure(string json)
     {
         using var handler = new RecordingHandler((r, c) => Task.FromResult(FakeWebHandler.Json(JsonNode.Parse(json)!))); using var http = new HttpClient(handler);
-        var report = await SmokeCheck.RunAsync(Authentication(), new(), true, http);
+        var report = await SmokeCheck.RunAsync(Authentication(), http);
         Assert.Equal("failed", report["status"]!.GetValue<string>()); Assert.Equal("unsupported_models_format", report["code"]!.GetValue<string>());
     }
     [Theory]
@@ -68,14 +67,14 @@ public sealed class ExampleSmokeTests
     public async Task Model_generation_failures_are_classified_after_actual_official_client_requests(int status, string expected)
     {
         using var handler = new FakeWebHandler { TurnFailure = (HttpStatusCode)status }; using var http = new HttpClient(handler);
-        var report = await SmokeCheck.RunAsync(Authentication(), new(), true, http, new());
+        var report = await SmokeCheck.RunAsync(Authentication(), http, new());
         Assert.Equal(expected, report["status"]!.GetValue<string>()); Assert.Single((JsonArray)report["models"]!);
     }
     [Fact]
     public async Task A_reply_without_the_requested_marker_fails_the_example()
     {
         using var handler = new FakeWebHandler(); using var http = new HttpClient(handler);
-        var report = await SmokeCheck.RunAsync(Authentication(), new(), true, http, new());
+        var report = await SmokeCheck.RunAsync(Authentication(), http, new());
         Assert.Equal("failed", report["status"]!.GetValue<string>());
         Assert.Equal("example_first_turn_mismatch", report["models"]![0]!["code"]!.GetValue<string>());
     }
@@ -105,7 +104,7 @@ public sealed class ExampleSmokeTests
                 return FakeWebHandler.Event(FakeWebHandler.Snapshot("example-" + model, "assistant-" + turn, markers[model], true)) + "data: [DONE]\n\n";
             }
         };
-        using var http = new HttpClient(handler); var report = await SmokeCheck.RunAsync(Authentication(), new(), true, http, new());
+        using var http = new HttpClient(handler); var report = await SmokeCheck.RunAsync(Authentication(), http, new());
         Assert.Equal(expected, report["status"]!.GetValue<string>()); Assert.Equal(2, ((JsonArray)report["models"]!).Count);
         Assert.Equal((first == 200 ? 2 : 1) + (second == 200 ? 2 : 1), handler.Turns.Count);
     }
@@ -113,7 +112,7 @@ public sealed class ExampleSmokeTests
     public async Task Cancellation_still_produces_a_blocked_report_for_the_scheduler()
     {
         using var source = new CancellationTokenSource(); source.Cancel();
-        var report = await SmokeCheck.RunAsync(Authentication(), new(), true, ct: source.Token);
+        var report = await SmokeCheck.RunAsync(Authentication(), ct: source.Token);
         Assert.Equal("blocked", report["status"]!.GetValue<string>()); Assert.Equal("request_timeout", report["code"]!.GetValue<string>());
     }
     [Theory]

@@ -22,7 +22,7 @@ public sealed class ModernFeaturesTests
         Credentials = new StaticWebCredentialProvider("account", new() { AccessToken = "synthetic-account-token" }), AccountId = "account", UserId = "alice",
         ClientKey = "alice-key", Clients = new Dictionary<string, ConversationScope> { ["alice-key"] = Scope, ["bob-key"] = new("account", "bob") },
         HttpClient = new(handler, false), ConversationStore = store ?? new InMemoryConversationStore(), Endpoints = new(),
-        Mode = sentinel is null ? ChatGPTWebMode.ExternalApi : ChatGPTWebMode.Hybrid, SentinelSessionProvider = sentinel
+        Mode = ChatGPTWebMode.ExternalApi, SentinelSessionProvider = sentinel
     });
 
     [Fact]

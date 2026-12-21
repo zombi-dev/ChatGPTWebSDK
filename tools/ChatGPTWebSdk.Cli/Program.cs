@@ -9,38 +9,6 @@ using ChatGPTWebSdk.Web;
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
 try
 {
-    if (args.Length == 2 && args[0] == "browser-reuse-check")
-    {
-        await SentinelReuseCheck.RunAsync(args[1]);
-        return 0;
-    }
-    if (args.Length == 2 && args[0] == "browser-check")
-    {
-        var config = JsonNode.Parse(await File.ReadAllTextAsync(args[1]))!;
-        var settings = Browser(config);
-        var credentials = config["accounts"]![0]!["credentials"]!.Deserialize<WebCredentials>(json)!;
-        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        using var startup = new CancellationTokenSource(settings.Timeout);
-        await using var owned = await ChatGPTWebSdk.Browser.OwnedBrowser.LaunchAsync(playwright, settings, startup.Token);
-        var browser = owned.Browser;
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        browser.Disconnected += (_, _) => closed.TrySetResult();
-        var context = await browser.NewContextAsync(new() { ServiceWorkers = Microsoft.Playwright.ServiceWorkerPolicy.Block, ViewportSize = Microsoft.Playwright.ViewportSize.NoViewport });
-        context.Page += (_, newPage) => newPage.Close += (_, _) => { if (context.Pages.All(p => p.IsClosed)) closed.TrySetResult(); };
-        if (!string.IsNullOrWhiteSpace(credentials.CookieHeader))
-            await context.AddCookiesAsync(credentials.CookieHeader.Split(';').Select(pair => pair.Trim().Split('=', 2)).Where(pair => pair.Length == 2)
-                .Select(pair => new Microsoft.Playwright.Cookie { Name = pair[0], Value = pair[1], Url = "https://chatgpt.com/", Secure = true }));
-        var page = await context.NewPageAsync();
-        await page.BringToFrontAsync();
-        Console.WriteLine("Diagnostic browser is open with the SDK's launch settings. It will remain open until you close its windows. No SDK turn is submitted.");
-        try { await page.GotoAsync("https://chatgpt.com/", new() { WaitUntil = Microsoft.Playwright.WaitUntilState.DOMContentLoaded, Timeout = 30000 }); }
-        catch (Microsoft.Playwright.PlaywrightException) { Console.WriteLine("Initial navigation did not complete. The browser remains open for manual checks."); }
-        if (!page.IsClosed)
-            Console.WriteLine(await page.EvaluateAsync<string>("() => JSON.stringify({ webdriver: navigator.webdriver, userAgent: navigator.userAgent, brands: navigator.userAgentData?.brands, viewport: { width: innerWidth, height: innerHeight }, window: { width: outerWidth, height: outerHeight } })"));
-        await closed.Task;
-        Console.WriteLine("Diagnostic browser was closed.");
-        return 0;
-    }
     if (args.Length == 2 && args[0] == "inspect-har")
     {
         await using var capture = File.OpenRead(args[1]);
@@ -63,7 +31,10 @@ try
             clients = new[] { new { apiKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant(), accountId = "default", userId = "default" } },
             modelAliases = new Dictionary<string, string>()
         };
-        await File.WriteAllTextAsync(output, JsonSerializer.Serialize(configuration, json));
+        var outputOptions = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) outputOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await using (var destination = new FileStream(output, outputOptions))
+            await JsonSerializer.SerializeAsync(destination, configuration, json);
         Console.WriteLine($"Imported configuration to {output}. The proxy API key and session credentials are stored there; no requests were replayed.");
         Console.WriteLine(JsonSerializer.Serialize(import.Report, json));
         return 0;
@@ -74,15 +45,9 @@ try
         var account = config["accounts"]![0]!;
         var credentials = account["credentials"]!.Deserialize<WebCredentials>(json)!;
         var profile = config["profile"]?.Deserialize<WebEndpointProfile>(json) ?? new();
-        var mode = Mode(config);
-        if (mode == global::OpenAI.ChatGPTWebMode.BrowserOnly) throw new NotSupportedException("Browser-only mode is reserved and is not implemented.");
         using var http = DiagnosticHttp(config);
-        await using var sentinel = mode == global::OpenAI.ChatGPTWebMode.Hybrid ? new ChatGPTWebSdk.Browser.BrowserSentinelProvider(Browser(config)) : null;
-        using var apiSentinel = mode == global::OpenAI.ChatGPTWebMode.ApiOnly ? new HttpSentinelProvider(http,
-            new() { BaseUri = new(config["baseUri"]?.GetValue<string>() ?? "https://chatgpt.com/"), Endpoints = profile }) : null;
         var transport = new ChatGptWebTransport(http, new StaticWebCredentialProvider(account["id"]!.GetValue<string>(), credentials),
-            new() { BaseUri = new(config["baseUri"]?.GetValue<string>() ?? "https://chatgpt.com/"), Endpoints = profile,
-                SentinelSessionProvider = (IWebSentinelSessionProvider?)apiSentinel ?? sentinel });
+            new() { BaseUri = new(config["baseUri"]?.GetValue<string>() ?? "https://chatgpt.com/"), Endpoints = profile });
         var models = await transport.GetModelsAsync(account["id"]!.GetValue<string>());
         Console.WriteLine("Authenticated models request succeeded.");
         if (models["models"] is JsonArray modelList) Console.WriteLine("Available model slugs: " + string.Join(", ", modelList.Select(m => m!["slug"]?.GetValue<string>())));
@@ -117,7 +82,7 @@ try
             Credentials = new StaticWebCredentialProvider(account["id"]!.GetValue<string>(), account["credentials"]!.Deserialize<WebCredentials>(json)!),
             AccountId = account["id"]!.GetValue<string>(), UserId = "sdk-smoke", SessionDirectory = config["sessionDirectory"]?.GetValue<string>() ?? ".sessions",
             Endpoints = config["profile"]?.Deserialize<WebEndpointProfile>(json) ?? WebEndpointProfile.Modern,
-            Mode = Mode(config), HttpClient = http, Browser = Browser(config), RequestTimeout = BrowserRequestTimeout(config)
+            Mode = Mode(config), HttpClient = http
         });
         var models = await runtime.CreateClient().GetOpenAIModelClient().GetModelsAsync();
         Console.WriteLine("Official OpenAIModelClient deserialized the authenticated web model list successfully.");
@@ -176,7 +141,7 @@ try
             Credentials = new StaticWebCredentialProvider(account["id"]!.GetValue<string>(), account["credentials"]!.Deserialize<WebCredentials>(json)!),
             AccountId = account["id"]!.GetValue<string>(), UserId = "sdk-smoke", SessionDirectory = config["sessionDirectory"]!.GetValue<string>(),
             Endpoints = config["profile"]?.Deserialize<WebEndpointProfile>(json) ?? WebEndpointProfile.Modern,
-            Mode = Mode(config), HttpClient = http, Browser = Browser(config), RequestTimeout = BrowserRequestTimeout(config)
+            Mode = Mode(config), HttpClient = http
         });
         var scope = runtime.ResolveScope(runtime.ClientKey, args[2]);
         var state = await runtime.Web.GetStateAsync(scope);
@@ -203,7 +168,7 @@ try
             Credentials = new StaticWebCredentialProvider(account["id"]!.GetValue<string>(), account["credentials"]!.Deserialize<WebCredentials>(json)!),
             AccountId = account["id"]!.GetValue<string>(), UserId = "sdk-smoke", SessionDirectory = config["sessionDirectory"]!.GetValue<string>(),
             Endpoints = config["profile"]?.Deserialize<WebEndpointProfile>(json) ?? WebEndpointProfile.Modern,
-            Mode = Mode(config), HttpClient = http, Browser = Browser(config), RequestTimeout = BrowserRequestTimeout(config)
+            Mode = Mode(config), HttpClient = http
         });
         await VerifyManagement(runtime, runtime.ResolveScope(runtime.ClientKey, args[2]), args[3]);
         return 0;
@@ -218,7 +183,7 @@ try
             Credentials = new StaticWebCredentialProvider(account["id"]!.GetValue<string>(), account["credentials"]!.Deserialize<WebCredentials>(json)!),
             AccountId = account["id"]!.GetValue<string>(), UserId = "sdk-smoke", SessionDirectory = config["sessionDirectory"]!.GetValue<string>(),
             Endpoints = config["profile"]?.Deserialize<WebEndpointProfile>(json) ?? WebEndpointProfile.Modern,
-            Mode = Mode(config), HttpClient = http, Browser = Browser(config), RequestTimeout = BrowserRequestTimeout(config)
+            Mode = Mode(config), HttpClient = http
         });
         foreach (var feature in args[0] == "smoke-features" ? args[3].Split(',', StringSplitOptions.RemoveEmptyEntries) : [args[3]])
         {
@@ -323,7 +288,7 @@ try
         }
         return 0;
     }
-    Console.Error.WriteLine("Commands:\n  inspect-har <capture.har>\n  browser-check <config.session.json>\n  import-har <capture.har> <new-config.session.json>\n  smoke <config.session.json> [--send <web-model-slug>]\n  smoke-sdk <config.session.json> [--send <web-model-slug>]\n  resume-sdk <config.session.json> <saved-sdk-smoke-thread> <web-model-slug>\n  manage-sdk <config.session.json> <saved-sdk-edit-regenerate-thread> <web-model-slug>\n  smoke-feature <config.session.json> <web-model-slug> <upload|image|image-edit|edit-regenerate|temporary|responses-stream|chat-stream|conversations>\n  smoke-features <config.session.json> <web-model-slug> <comma-separated-features>\n  inspect-sdk <config.session.json> <saved-sdk-thread> <private-snapshot.json> [--reconcile]\nThe smoke command reads models unless --send explicitly requests a new two-turn ChatGPT conversation. Feature checks create their own test conversations.");
+    Console.Error.WriteLine("Commands:\n  inspect-har <capture.har>\n  import-har <capture.har> <new-config.session.json>\n  smoke <config.session.json> [--send <web-model-slug>]\n  smoke-sdk <config.session.json> [--send <web-model-slug>]\n  resume-sdk <config.session.json> <saved-sdk-smoke-thread> <web-model-slug>\n  manage-sdk <config.session.json> <saved-sdk-edit-regenerate-thread> <web-model-slug>\n  smoke-feature <config.session.json> <web-model-slug> <upload|image|image-edit|edit-regenerate|temporary|responses-stream|chat-stream|conversations>\n  smoke-features <config.session.json> <web-model-slug> <comma-separated-features>\n  inspect-sdk <config.session.json> <saved-sdk-thread> <private-snapshot.json> [--reconcile]\nThe smoke command reads models unless --send explicitly requests a new two-turn ChatGPT conversation. Feature checks create their own test conversations.");
     return 2;
 }
 
@@ -375,50 +340,10 @@ static async Task VerifyManagement(global::OpenAI.ChatGPTWebRuntime runtime, Con
     Console.WriteLine("Remote edit, regeneration, rename, archive/unarchive and deletion succeeded; the local binding is cleared.");
 }
 
-static ChatGPTWebSdk.Browser.BrowserSentinelOptions Browser(JsonNode config)
-{
-    var configured = config["browser"]?.Deserialize<ChatGPTWebSdk.Browser.BrowserSentinelOptions>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new();
-    return new() { CdpEndpoint = configured.CdpEndpoint, Channel = configured.Channel, ExecutablePath = configured.ExecutablePath, UseDesktopLauncher = configured.UseDesktopLauncher, ComposerSelector = configured.ComposerSelector, SendButtonSelector = configured.SendButtonSelector,
-        BundledBrowserDirectory = configured.BundledBrowserDirectory, Headless = configured.Headless, Acceleration = configured.Acceleration,
-        ReuseSession = configured.ReuseSession, PreloadNextTurn = configured.PreloadNextTurn, SessionIdleTimeout = configured.SessionIdleTimeout, MaxSessions = configured.MaxSessions,
-        Progress = Console.WriteLine, Timeout = TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("CHATGPT_WEB_BROWSER_TIMEOUT"), out var seconds) ? seconds : configured.Timeout.TotalSeconds),
-        MaxRetries = configured.MaxRetries, RetryDelay = configured.RetryDelay,
-        DiagnosticScreenshotPath = Environment.GetEnvironmentVariable("CHATGPT_WEB_BROWSER_SCREENSHOT"), DiagnosticComposerPath = Environment.GetEnvironmentVariable("CHATGPT_WEB_BROWSER_COMPOSER"), DiagnosticHandshakePath = Environment.GetEnvironmentVariable("CHATGPT_WEB_BROWSER_HANDSHAKE") };
-}
-
-static TimeSpan BrowserRequestTimeout(JsonNode config)
-{
-    var browser = Browser(config);
-    return browser.Timeout * (browser.MaxRetries + 1) + browser.RetryDelay * browser.MaxRetries + TimeSpan.FromMinutes(10);
-}
-
 static HttpClient DiagnosticHttp(JsonNode config)
 {
-    var driver = config["httpDriver"]?.GetValue<string>() ?? (Mode(config) == global::OpenAI.ChatGPTWebMode.ApiOnly ? "dotNet" : "systemCurl");
-    if (driver == "dotNet") return WebHttpClient.Create();
-    if (driver != "systemCurl") throw new ArgumentException("Invalid HTTP driver.");
-    var path = Environment.GetEnvironmentVariable("CHATGPT_WEB_HTTP_ERROR_FILE");
-    var streamPath = Environment.GetEnvironmentVariable("CHATGPT_WEB_HTTP_STREAM_FILE");
-    return path is null && streamPath is null ? WebHttpClient.CreateCurl() : new HttpClient(new HttpDiagnosticCapture(path, streamPath) { InnerHandler = new CurlHttpMessageHandler() }) { Timeout = TimeSpan.FromMinutes(10) };
-}
-
-sealed class HttpDiagnosticCapture(string? errorPath, string? streamPath) : DelegatingHandler
-{
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-    {
-        var response = await base.SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode && errorPath is not null)
-        {
-            Console.Error.WriteLine("Rejected upstream operation: " + request.Method + " " + request.RequestUri!.AbsolutePath + " (HTTP " + (int)response.StatusCode + ").");
-            var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-            if (bytes.Length <= 1024 * 1024) await File.WriteAllBytesAsync(errorPath, bytes, ct);
-        }
-        if (streamPath is not null && response.IsSuccessStatusCode && request.RequestUri!.AbsolutePath.EndsWith("/conversation", StringComparison.Ordinal))
-        {
-            // Explicit private diagnostics only; normal requests remain unbuffered and streaming.
-            await response.Content.LoadIntoBufferAsync(64 * 1024 * 1024, ct);
-            await File.WriteAllBytesAsync(streamPath, await response.Content.ReadAsByteArrayAsync(ct), ct);
-        }
-        return response;
-    }
+    _ = Mode(config);
+    if (config["httpDriver"]?.GetValue<string>() is not (null or "dotNet"))
+        throw new ArgumentException("Only the native .NET transport is supported.");
+    return WebHttpClient.Create();
 }

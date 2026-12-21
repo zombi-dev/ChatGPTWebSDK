@@ -9,7 +9,7 @@ public sealed class WebCredentials
     public string? CookieHeader { get; init; }
     public IReadOnlyList<WebCookie> Cookies { get; init; } = [];
     public DateTimeOffset? ExpiresAt { get; init; }
-    public string UserAgent { get; init; } = "ChatGPTWebSdk/1.0";
+    public string UserAgent { get; init; } = "ChatGPTWebSdk/2.0";
     public Dictionary<string, string> Headers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public WebSentinelSession? SentinelSession { get; init; }
     public override string ToString() => "[WebCredentials redacted]";
@@ -108,5 +108,4 @@ public static class WebHttpClient
         AutomaticDecompression = DecompressionMethods.All,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     }) { Timeout = TimeSpan.FromMinutes(5) };
-    public static HttpClient CreateCurl(string executable = "curl") => new(new CurlHttpMessageHandler(executable)) { Timeout = TimeSpan.FromMinutes(5) };
 }

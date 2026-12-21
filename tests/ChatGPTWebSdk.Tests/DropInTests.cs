@@ -67,7 +67,7 @@ public sealed class DropInTests
     [Fact]
     public void Browser_only_mode_fails_at_initialization()
     {
-        Assert.Throws<NotSupportedException>(() => new ChatGPTWebRuntime(new() { Mode = ChatGPTWebMode.BrowserOnly, Credentials = new StaticWebCredentialProvider("account", new()) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChatGPTWebRuntime(new() { Mode = (ChatGPTWebMode)2, Credentials = new StaticWebCredentialProvider("account", new()) }));
     }
     [Fact]
     public async Task RealTime_is_guarded_before_a_socket_or_paid_API_can_open()

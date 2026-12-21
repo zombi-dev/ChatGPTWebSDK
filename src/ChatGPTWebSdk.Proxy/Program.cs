@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ChatGPTWebSdk.Compatibility;
-using ChatGPTWebSdk.Browser;
 using ChatGPTWebSdk.OpenAI;
 using ChatGPTWebSdk.Protocol;
 using ChatGPTWebSdk.Proxy;
@@ -15,11 +14,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 64 * 1024 * 1024);
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))) builder.WebHost.UseUrls("http://127.0.0.1:5088");
 var config = ProxyConfiguration.Load();
-using var http = config.HttpDriver == "systemCurl" ? WebHttpClient.CreateCurl() : WebHttpClient.Create();
+using var http = WebHttpClient.Create();
 builder.Services.AddSingleton<IConversationStore>(new FileConversationStore(config.SessionDirectory));
-if (config.Mode == "hybrid") builder.Services.AddSingleton<BrowserSentinelProvider>(_ => new(config.Browser));
-if (config.Mode == "apiOnly") builder.Services.AddSingleton<HttpSentinelProvider>(_ => new(http, new() { BaseUri = config.BaseUri, Endpoints = config.Profile }));
-builder.Services.AddSingleton(sp => new ChatGptWebTransport(http, new StaticWebCredentialProvider(config.Accounts.ToDictionary(a => a.Id, a => a.Credentials)), new() { BaseUri = config.BaseUri, Endpoints = config.Profile, IgnoreModelRestrictions = config.IgnoreModelRestrictions, SentinelSessionProvider = config.Mode switch { "apiOnly" => sp.GetRequiredService<HttpSentinelProvider>(), "hybrid" => sp.GetRequiredService<BrowserSentinelProvider>(), _ => null } }));
+builder.Services.AddSingleton(sp => new ChatGptWebTransport(http, new StaticWebCredentialProvider(config.Accounts.ToDictionary(a => a.Id, a => a.Credentials)), new() { BaseUri = config.BaseUri, Endpoints = config.Profile, IgnoreModelRestrictions = config.IgnoreModelRestrictions }));
 builder.Services.AddSingleton(sp => new ChatGptWebClient(sp.GetRequiredService<ChatGptWebTransport>(), sp.GetRequiredService<IConversationStore>(), new McpConversationOptions
 {
     Servers = config.Mcp.Servers, MaxToolRounds = config.Mcp.MaxToolRounds, MaxToolCalls = config.Mcp.MaxToolCalls,

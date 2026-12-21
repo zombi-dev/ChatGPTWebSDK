@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ChatGPTWebSdk\ChatGPTWebSdk.csproj" />
-    <ProjectReference Include="..\ChatGPTWebSdk.Browser\ChatGPTWebSdk.Browser.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
