@@ -375,6 +375,18 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         await lease.SaveAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task StarConversationAsync(ConversationScope scope, bool starred, CancellationToken ct = default)
+    {
+        await using var lease = await LeaseAsync(scope, false, ct).ConfigureAwait(false);
+        var state = lease.State;
+        if (state.RequiresReconciliation) throw new ConversationReconciliationException();
+        var id = state.ConversationId ?? throw new SdkException("Link or start a chat first.", "conversation_required");
+        var result = await transport.SendJsonAsync(scope.AccountId, HttpMethod.Patch, transport.ConversationPath(id),
+            new JsonObject { ["is_starred"] = starred }, ct).ConfigureAwait(false);
+        if (result.Number<bool>("success") != true)
+            throw new SdkException("The service did not confirm the star change.", "star_unconfirmed");
+    }
+
     public async Task UpdateConversationAsync(ConversationScope scope, string? title = null, bool? archived = null, bool delete = false, CancellationToken ct = default)
     {
         await using var lease = await LeaseAsync(scope, null, ct).ConfigureAwait(false);

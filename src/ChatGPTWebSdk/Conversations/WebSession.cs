@@ -85,13 +85,21 @@ public sealed partial class WebSession : IAsyncDisposable
     }
 
     /// <summary>Account-wide operation for trusted account owners, independent of local application-user bindings.</summary>
-    public async IAsyncEnumerable<ConversationSummary> ListAccountChatsAsync(int pageSize = 50,
+    public IAsyncEnumerable<ConversationSummary> ListAccountChatsAsync(int pageSize = 50, CancellationToken ct = default) =>
+        ListAccountChatsAsync(new WebConversationQuery { Limit = pageSize }, ct);
+
+    /// <summary>Use account-wide filters only with a trusted account owner.</summary>
+    public async IAsyncEnumerable<ConversationSummary> ListAccountChatsAsync(WebConversationQuery query,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.ConversationOrigin != null && query.ExcludeConversationOrigin != null)
+            throw new ArgumentException("Select either an origin to include or an origin to exclude.", nameof(query));
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (int offset = 0; ; )
+        for (int offset = query.Offset; ; )
         {
-            var page = await Client.Transport.ListConversationsAsync(_owner.AccountId, offset, pageSize, ct).ConfigureAwait(false);
+            var page = await Client.Transport.ListConversationsAsync(_owner.AccountId, query with { Offset = offset }, ct)
+                .ConfigureAwait(false) ?? throw JsonFields.Invalid();
             var rows = page.Rows("items");
             if (rows.Count == 0) yield break;
             int previous = seen.Count;
@@ -99,11 +107,13 @@ public sealed partial class WebSession : IAsyncDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 string id = row.Required("id");
-                if (seen.Add(id)) yield return new(id, row.Text("title"), row.Number<bool>("is_archived"), row.Text("gizmo_id"));
+                if (seen.Add(id)) yield return new(id, row.Text("title"), row.Number<bool>("is_archived"), row.Text("gizmo_id"))
+                    { Origin = row.Text("conversation_origin"), Starred = row.Number<bool>("is_starred"),
+                      CurrentNode = row.Text("current_node"), Temporary = row.Number<bool>("is_temporary_chat") };
             }
             if (previous == seen.Count) throw new SdkException("Conversation pagination stopped advancing.", "cursor_repeated");
             offset = checked(offset + rows.Count);
-            if (page.Number<int>("total") is int total ? offset >= total : rows.Count < pageSize) yield break;
+            if (page.Number<int>("total") is int total ? offset >= total : rows.Count < query.Limit) yield break;
         }
     }
 
@@ -117,6 +127,10 @@ public sealed partial class WebSession : IAsyncDisposable
 
 public sealed record ConversationSummary(string Id, string? Title, bool? Archived, string? GizmoId)
 {
+    public string? Origin { get; init; }
+    public string? CurrentNode { get; init; }
+    public bool? Starred { get; init; }
+    public bool? Temporary { get; init; }
     public override string ToString() => "ConversationSummary";
 }
 

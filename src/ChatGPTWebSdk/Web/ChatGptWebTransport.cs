@@ -133,7 +133,7 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
         SendJsonAsync(account, HttpMethod.Patch, ConversationPath(id), new JsonObject { ["is_archived"] = archived }, ct);
     public Task<JsonNode> DeleteConversationAsync(string account, string id, CancellationToken ct = default) =>
         SendJsonAsync(account, HttpMethod.Delete, _options.Endpoints.DeleteConversation.Replace("{conversation_id}", Segment(id), StringComparison.Ordinal), ct: ct);
-    private string ConversationPath(string id)
+    internal string ConversationPath(string id)
     {
         return _options.Endpoints.ConversationById.Replace("{conversation_id}", Segment(id), StringComparison.Ordinal);
     }
