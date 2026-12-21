@@ -300,6 +300,7 @@ internal sealed class McpConversationBridge(ChatGptWebClient client, McpConversa
     private static WebTurnRequest InnerRequest(WebTurnRequest original, IReadOnlyList<WebInputMessage> messages, string? previous) => new()
     {
         Model = original.Model, Messages = messages, PreviousResponseId = previous, TemporaryChat = original.TemporaryChat,
+        Preset = original.Preset, ServiceTier = original.ServiceTier,
         ProjectId = original.ProjectId, GizmoId = original.GizmoId, ThinkingEffort = original.ThinkingEffort, UseMcp = false, InternalMcpTurn = true
     };
 

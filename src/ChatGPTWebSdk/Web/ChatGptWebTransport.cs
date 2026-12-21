@@ -209,14 +209,23 @@ public sealed partial class ChatGptWebTransport(HttpClient http, IWebCredentialP
         if (_options.Endpoints.ConversationPrepare is not null)
         {
             extra["x-oai-turn-trace-id"] = Guid.NewGuid().ToString();
-            var preparation = (JsonObject)body.DeepClone();
-            preparation.Remove("messages");
-            if (body["messages"] is JsonArray { Count: > 0 } messages)
+            // Do not duplicate the whole transcript or send draft content when only context is needed.
+            var preparation = new JsonObject();
+            foreach (var field in body)
+                if (field.Key is not ("messages" or "model_selection" or "genui_state_snapshots" or "turn_attribution"))
+                    preparation[field.Key] = field.Value?.DeepClone();
+            var merged = body["is_merged_picker"]?.GetValue<bool>() == true;
+            if (merged)
+            {
+                preparation["client_prepare_source"] = "context_change";
+                preparation["client_prepare_draft_length"] = 0;
+            }
+            else if (body["messages"] is JsonArray { Count: > 0 } messages)
             {
                 var message = messages[^1]!;
                 preparation["partial_query"] = new JsonObject { ["id"] = message["id"]?.DeepClone(), ["author"] = message["author"]?.DeepClone(), ["content"] = message["content"]?.DeepClone(), ["metadata"] = message["metadata"]?.DeepClone() };
             }
-            preparation["client_prepare_state"] = "none";
+            preparation["client_prepare_state"] = merged ? "sent" : "none";
             preparation["client_prepare_dispatch"] = "immediate";
             using var prepareRequest = Build(value, HttpMethod.Post, _options.Endpoints.ConversationPrepare, preparation);
             prepareRequest.Headers.Add("x-oai-turn-trace-id", extra["x-oai-turn-trace-id"]);

@@ -1,3 +1,4 @@
+using ChatGPTWebSdk.Accounts;
 using System.Net;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
@@ -22,6 +23,8 @@ public sealed class WebTurnRequest
     public string? EditMessageId { get; init; }
     public bool TemporaryChat { get; init; }
     public string? ThinkingEffort { get; init; }
+    public WebModelPreset? Preset { get; init; }
+    public string? ServiceTier { get; init; }
     public string? GizmoId { get; init; }
     public string? ProjectId { get; init; }
     public bool UseMcp { get; init; } = true;
@@ -172,6 +175,13 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         await using var lease = await LeaseAsync(scope, request.TemporaryChat, ct).ConfigureAwait(false);
         var state = lease.State;
         ValidateContext(state, requestedGizmo, request.TemporaryChat);
+        if (request.Preset != null && request.TemporaryChat)
+            throw new UnsupportedWebFeatureException("merged picker selection in a temporary chat");
+        if (request.Preset != null && state.ConversationId != null && state.ConversationOrigin != "tpp" ||
+            request.Preset == null && state.ConversationOrigin == "tpp")
+            throw new SdkException("Use a merged picker preset for merged chats and a regular model for other chats.", "conversation_origin_conflict", HttpStatusCode.Conflict);
+        if (request.Preset == null && request.ServiceTier != null)
+            throw new ArgumentException("A service tier requires a picker preset.");
         state.TemporaryChat = request.TemporaryChat;
         if (state.RequiresReconciliation) throw new ConversationReconciliationException();
         if (!request.InternalMcpTurn && state.McpExecutions.Any(c => c.Status is "executing" or "uncertain"))
@@ -215,6 +225,19 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
             else body.Remove("temporary_chat_requests_personalization");
         }
         if (request.ThinkingEffort is not null) body["thinking_effort"] = request.ThinkingEffort;
+        if (request.Preset is { } preset)
+        {
+            if (body.Text("model") != preset.Model || request.ThinkingEffort != null && request.ThinkingEffort != preset.Effort)
+                throw new ArgumentException("The selected preset must match the model and effort.");
+            body.Remove("conversation_mode");
+            body["conversation_origin"] = "tpp";
+            body["is_merged_picker"] = true;
+            body["model_selection"] = preset.Selection(request.ServiceTier);
+            body["thinking_effort"] = preset.Effort;
+            body["service_tier"] = request.ServiceTier ?? preset.DefaultTier;
+            body["genui_state_snapshots"] = new JsonArray();
+            body["local_function_names"] ??= new JsonArray();
+        }
         var gizmo = requestedGizmo ?? state.GizmoId;
         if (gizmo is not null) { body["gizmo_id"] = gizmo; body["conversation_mode"] = new JsonObject { ["kind"] = "gizmo_interaction", ["gizmo_id"] = gizmo }; }
         using var turn = await transport.OpenTurnAsync(scope.AccountId, body, ct).ConfigureAwait(false);
@@ -252,6 +275,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
                     if (state.ConversationId is not null) throw new SdkException("The backend returned a different conversation ID.", "conversation_mismatch");
                     await (request.TemporaryChat ? _temporary : store).ClaimRemoteConversationAsync(scope, update.ConversationId, CancellationToken.None).ConfigureAwait(false);
                     state.ConversationId = update.ConversationId;
+                    if (request.Preset != null) state.ConversationOrigin = "tpp";
                     // Persist the remote ID immediately, so cancellation can be reconciled.
                     await lease.SaveAsync(CancellationToken.None).ConfigureAwait(false);
                 }

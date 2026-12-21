@@ -19,6 +19,11 @@ public sealed record ReasoningEffort
     public static ReasoningEffort Medium { get; } = new("medium");
     public static ReasoningEffort High { get; } = new("high");
     public static ReasoningEffort ExtraHigh { get; } = new("xhigh");
+    public static ReasoningEffort Min { get; } = new("min");
+    public static ReasoningEffort Standard { get; } = new("standard");
+    public static ReasoningEffort Extended { get; } = new("extended");
+    public static ReasoningEffort Max { get; } = new("max");
+    public static ReasoningEffort Ultra { get; } = new("ultra");
     public override string ToString() => Value;
 }
 

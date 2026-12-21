@@ -11,7 +11,7 @@ using ChatGPTWebSdk.Dots;
 namespace ChatGPTWebSdk.Conversations;
 
 /// <summary>One authenticated account and application user. Explicit instances never change global OpenAI constructors.</summary>
-public sealed class WebSession : IAsyncDisposable
+public sealed partial class WebSession : IAsyncDisposable
 {
     private readonly ChatGptWebClient _client;
     private readonly HttpClient? _owned;
@@ -120,7 +120,7 @@ public sealed record ConversationSummary(string Id, string? Title, bool? Archive
     public override string ToString() => "ConversationSummary";
 }
 
-public sealed class WebConversation
+public sealed partial class WebConversation
 {
     private readonly WebSession _session;
     private readonly WebChatContext _context;
