@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -20,8 +21,9 @@ public sealed record ApiCatalog(string SpecSource, string SpecVersion, string Sh
         using var stream = typeof(ApiCatalog).Assembly.GetManifestResourceStream("ChatGPTWebSdk.Generated.openapi-operations.json")!;
         return JsonSerializer.Deserialize<ApiCatalog>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     }
-    public ApiOperation Get(string id) => Operations.FirstOrDefault(o => o.Id == id)
-        ?? throw new ArgumentException($"Unknown OpenAPI operation '{id}'.", nameof(id));
+    private readonly FrozenDictionary<string, ApiOperation> _byId = Operations.ToFrozenDictionary(o => o.Id, StringComparer.Ordinal);
+    public ApiOperation Get(string id) => _byId.TryGetValue(id, out var operation) ? operation :
+        throw new ArgumentException("Unknown OpenAPI operation.", nameof(id));
 }
 
 public sealed class ApiRequest
@@ -111,7 +113,15 @@ public sealed class OpenAiClient
     public async Task<ApiResult> SendAsync(string operationId, ApiRequest? request = null, CancellationToken ct = default)
     {
         using var message = await BuildAsync(operationId, request, ct).ConfigureAwait(false);
-        var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        HttpRequestMessage CopyRead()
+        {
+            var copy = new HttpRequestMessage(HttpMethod.Get, message.RequestUri);
+            foreach (var h in message.Headers) copy.Headers.TryAddWithoutValidation(h.Key, h.Value);
+            return copy;
+        }
+        var response = message.Method == HttpMethod.Get && message.Content == null
+            ? await NativeHttp.ReadAsync(_http, CopyRead, NativeHttp.Default, ct).ConfigureAwait(false)
+            : await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         try { await HttpProtocol.EnsureSuccessAsync(response, ct).ConfigureAwait(false); return new(response); }
         catch { response.Dispose(); throw; }
     }

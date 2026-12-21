@@ -10,6 +10,9 @@ public sealed class ResponseRequest
     public required JsonNode Input { get; init; }
     public string? Instructions { get; init; }
     public string? Conversation { get; init; }
+    public Accounts.ReasoningEffort? Effort { get; init; }
+    public IReadOnlyList<RemoteMcp> Tools { get; init; } = [];
+    public bool Background { get; init; }
     public string? PreviousResponseId { get; init; }
     public bool Stream { get; init; }
     public Dictionary<string, JsonNode?> Extra { get; init; } = [];
@@ -17,6 +20,9 @@ public sealed class ResponseRequest
     {
         var result = new JsonObject { ["input"] = Input.DeepClone(), ["stream"] = Stream };
         if (Model is not null) result["model"] = Model;
+        if (Effort != null) result["reasoning"] = new JsonObject { ["effort"] = Effort.Value };
+        if (Tools.Count > 0) result["tools"] = new JsonArray(ApiSession.Snapshot(Tools).Select(t => (JsonNode)t.ToJson()).ToArray());
+        if (Background) result["background"] = true;
         if (Instructions is not null) result["instructions"] = Instructions;
         if (Conversation is not null) result["conversation"] = Conversation;
         if (PreviousResponseId is not null) result["previous_response_id"] = PreviousResponseId;
@@ -30,7 +36,10 @@ public sealed class ResponseRequest
     }
 }
 
-public sealed record ChatMessage(string Role, string Content);
+public sealed record ChatMessage(string Role, string Content)
+{
+    public override string ToString() => "ChatMessage";
+}
 
 public sealed class ChatCompletionRequest
 {
