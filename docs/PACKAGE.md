@@ -1,6 +1,6 @@
 # ChatGPT Web SDK for C# 2.0
 
-Build a chat client on .NET 8 or later. Choose an explicit backend. The SDK never starts a browser or switches accounts to recover from an error.
+Build a chat client on .NET 8 or later. Choose an explicit backend. The default `ApiOnly` mode requires no browser. Opt into `Hybrid` or `BrowserOnly` for an interactive workflow with locally installed Chrome or Chromium and a matching ChromeDriver.
 
 | Package | Choose it when |
 | --- | --- |
@@ -29,6 +29,7 @@ await foreach (var change in api.StreamAsync(turn))
 
 ## Other backends
 
+- `WebSession.Interactive()` opens an isolated browser on first use. `WebSession.Connect(export, WebExecutionMode.Hybrid)` keeps native reads and supports interactive verification. See [browser setup and limitations](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/BROWSER.md).
 - `WebSession.Connect(export, userId)` uses an authorized ChatGPT session. Call `GetModelsAsync` before selecting a model. ChatGPT web routes are unofficial and can require additional verification. The SDK reports those requirements.
 - `web.Dots.OpenAsync(link)` opens a verified room. Check `HasSendAuthorization` before attempting a message. History, live notifications, recent changes and tool calls have separate APIs.
 - `await CodexClient.StartAsync()` uses the installed Codex CLI and its existing sign-in. Goal controls and some usage reports depend on the installed app-server version.

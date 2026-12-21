@@ -42,6 +42,7 @@ try {
     Copy-Item -LiteralPath third_party/modelcontextprotocol/LICENSE -Destination $taskStage/proxy/LICENSE.modelcontextprotocol
     Copy-Item -LiteralPath docs/MCP.md -Destination $taskStage/proxy/MCP.md
     foreach ($taskDistribution in @('sdk', 'proxy')) {
+        Copy-Item -LiteralPath docs/BROWSER.md -Destination "$taskStage/$taskDistribution/BROWSER.md"
         Copy-Item -LiteralPath docs/OAUTH.md -Destination "$taskStage/$taskDistribution/OAUTH.md"
         Copy-Item -LiteralPath third_party/openai-oauth/LICENSE -Destination "$taskStage/$taskDistribution/LICENSE.openai-oauth"
         Copy-Item -LiteralPath third_party/openai-oauth/NOTICE -Destination "$taskStage/$taskDistribution/NOTICE.openai-oauth"

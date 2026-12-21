@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <PackageId>ChatGPTWebSdk</PackageId>
-    <Description>Native C# clients for ChatGPT conversations and Dots, Codex threads and goals, OpenAI Responses, MCP tools, files and streaming.</Description>
+    <Description>C# SDK for ChatGPT, Dots, Codex, OpenAI Responses, MCP, files and streaming. Native by default with optional Hybrid and BrowserOnly execution.</Description>
     <PackageLicenseExpression>MIT AND Apache-2.0</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -13,6 +13,7 @@
     <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <EmbeddedResource Include="Generated/openapi-operations.json" />
     <EmbeddedResource Include="Generated/web-operations.json" />
+    <None Include="../../docs/BROWSER.md" Pack="true" PackagePath="docs/" />
     <None Include="../../docs/PACKAGE.md" Pack="true" PackagePath="/README.md" />
     <None Include="../../third_party/openai-oauth/LICENSE" Pack="true" PackagePath="licenses/openai-oauth/" />
     <None Include="../../third_party/openai-oauth/NOTICE" Pack="true" PackagePath="licenses/openai-oauth/" />

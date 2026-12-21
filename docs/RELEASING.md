@@ -14,7 +14,7 @@
 node tools/ci/check-commit.cjs HEAD 2.0.0
 ```
 
-The release folder contains the three NuGet packages, managed DLL ZIP, .NET 10 proxy ZIP, Chromium ZIP, Firefox ZIP, unsigned Firefox XPI and `SHA256SUMS.txt` covering the eight binary assets. No browser download or platform-specific bundle is required. Only CI uses `-SkipTests` after the upstream tests have passed. Keep `-ValidateOnly` for local validation.
+The release folder contains the three NuGet packages, managed DLL ZIP, .NET 10 proxy ZIP, Chromium ZIP, Firefox ZIP, unsigned Firefox XPI and `SHA256SUMS.txt` covering the eight binary assets. The native default requires no browser. The SDK and proxy archives include `BROWSER.md` for optional interactive modes. The Linux test job runs real Chromium against a loopback fixture before building. Browser executables and profiles are excluded. Only CI uses `-SkipTests` after the upstream tests have passed. Keep `-ValidateOnly` for local validation.
 
 ## Publish
 
