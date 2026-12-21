@@ -25,6 +25,12 @@ public sealed record DotCursor(long Sequence, double X, double Y, string? TurnId
 public sealed record DotSlackStatus(bool ConnectionPresent, int? WorkspaceCount);
 public sealed record DotEmailStatus(string? Status, bool? CanDisableDisclaimer);
 
+/// <summary>The header can be absent even while activity topics are available.</summary>
+public sealed record DotActivityOverview(DotHeader? Header, DotPage<DotActivity> Topics)
+{
+    public override string ToString() => "DotActivityOverview";
+}
+
 public sealed partial class DotConversation
 {
     private void CheckRoom(JsonNode data)
@@ -38,6 +44,13 @@ public sealed partial class DotConversation
     {
         try { return await GetActivityAsync(ct).ConfigureAwait(false); }
         catch (SdkException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { return null; }
+    }
+
+    /// <summary>Read activity topics even when this room has no current header. Only a header 404 is optional.</summary>
+    public async Task<DotActivityOverview> GetActivityOverviewAsync(string? cursor = null, CancellationToken ct = default)
+    {
+        var header = await TryGetActivityAsync(ct).ConfigureAwait(false);
+        return new(header, await GetTopicsAsync(cursor, ct).ConfigureAwait(false));
     }
 
     /// <summary>Subscribe once. Use WatchAsync for message synchronization, including after disconnects.</summary>

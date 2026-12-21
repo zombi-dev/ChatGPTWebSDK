@@ -144,9 +144,10 @@ var room = await web.Dots.OpenAsync(dotUrl, ct);
 var profile = room.Profile;
 var settings = room.Settings;
 var page = await room.GetPageAsync(ct: ct);
-var header = await room.TryGetActivityAsync(ct);
+var activity = await room.GetActivityOverviewAsync(ct: ct);
+var header = activity.Header;
 var threads = await room.GetThreadsAsync(ct: ct);
-var topics = await room.GetTopicsAsync(ct: ct);
+var topics = activity.Topics;
 await foreach (var change in room.WatchAsync(includeCurrentPage: true, ct: ct))
 {
     // Upsert by message ID or remove on a deletion. Keep message content private.
@@ -160,7 +161,7 @@ await foreach (var change in room.WatchAsync(includeCurrentPage: true, ct: ct))
 - Use `web.Dots.GetAsync` for just the profile, `FindByThreadAsync` or `OpenByThreadAsync` for a root thread. Binding validates membership and reserves a separate store scope. Profile and settings are snapshots. Refresh by reopening.
 - `GetPageAsync(page.Cursor, ct)` walks older messages. `GetHistoryAsync` merges overlap and removes tombstones. `WatchAsync` polls with bounded catch-up for new messages and recent revisions. Persist IDs and re-read overlapping history after disconnects. A repeated cursor or a page limit is reported explicitly.
 - `SubscribeAsync` reads the room SSE channel once. The observed ready event establishes subscription only. Unknown notification types are preserved by name. `WatchCursorAsync(messageId, ct)` reads NDJSON cursor updates for remote activity. Neither channel promises token-by-token Dot responses.
-- Check `HasBrowserActivity` before `GetBrowserActivityAsync(message.Id, message.UpdatedAt, ct)`. A missing activity header yields null with `TryGetActivityAsync`. Slack and email status calls expose limited metadata. Never expose service URLs or private identifiers in diagnostics.
+- Check `HasBrowserActivity` before `GetBrowserActivityAsync(message.Id, message.UpdatedAt, ct)`. `GetActivityOverviewAsync` returns topics with a nullable header. A missing header means the current status is unknown. `TryGetActivityAsync` returns null for HTTP 404 and `GetActivityAsync` preserves the HTTP error. Slack and email status calls expose limited metadata. Never expose service URLs or private identifiers in diagnostics.
 - `message.Files` contains attachment metadata. Download a selected file with `room.DownloadAsync(file.Id, destination, ct)`. Explicitly mark messages read with `room.MarkReadAsync(through, ct)`. Simply reading the SDK history never sends a receipt.
 - `room.Tools` supports application-selected MCP calls. A model or another room participant cannot cause the SDK to run tools by writing a command in chat. Use a different scope for each room.
 

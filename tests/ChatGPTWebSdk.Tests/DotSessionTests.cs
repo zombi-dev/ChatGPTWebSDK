@@ -347,4 +347,28 @@ public sealed class DotSessionTests
         if (status == 404) Assert.Null(await room.TryGetActivityAsync());
         else Assert.Equal((HttpStatusCode)status, (await Assert.ThrowsAsync<SdkException>(() => room.TryGetActivityAsync())).StatusCode);
     }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task ActivityTopicsRemainAvailableWithoutAHeader(bool absent)
+    {
+        var handler = new Rooms { ActivityError = absent ? HttpStatusCode.NotFound : null };
+        using var http = new HttpClient(handler);
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        var result = await room.GetActivityOverviewAsync();
+        Assert.Equal(absent, result.Header is null);
+        Assert.Equal("topic", Assert.Single(result.Topics.Items).Id);
+        Assert.Equal(0, handler.Receipts);
+        if (absent)
+            Assert.Equal(HttpStatusCode.NotFound, (await Assert.ThrowsAsync<SdkException>(() => room.GetActivityAsync())).StatusCode);
+    }
+
+    [Theory, InlineData(401), InlineData(403), InlineData(429), InlineData(500)]
+    public async Task ActivityOverviewPreservesServiceErrors(int status)
+    {
+        using var http = new HttpClient(new Rooms { ActivityError = (HttpStatusCode)status });
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        Assert.Equal((HttpStatusCode)status, (await Assert.ThrowsAsync<SdkException>(() => room.GetActivityOverviewAsync())).StatusCode);
+    }
 }
