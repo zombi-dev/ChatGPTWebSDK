@@ -16,6 +16,19 @@ namespace ChatGPTWebSdk.Tests;
 
 public sealed class ProxyTests
 {
+    [Theory]
+    [InlineData("__sdk_files")]
+    [InlineData("__sdk_dot_chat")]
+    public async Task ReservedStorageCannotBeSelectedAsAPublicThread(string name)
+    {
+        using var factory = new Factory();
+        using var http = Authorized(factory, AliceKey);
+        http.DefaultRequestHeaders.Add("X-ChatGPT-Thread-Id", name);
+        using var response = await http.GetAsync("/v1/models");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("invalid_thread", await response.Content.ReadAsStringAsync());
+    }
+
     private const string AliceKey = "alice-fixture-key-000000000000";
     private const string BobKey = "bob-fixture-key-000000000000";
 

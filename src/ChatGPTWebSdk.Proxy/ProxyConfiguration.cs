@@ -31,7 +31,7 @@ public sealed class ProxyConfiguration
                 {
                     AccessToken = Environment.GetEnvironmentVariable("CHATGPT_WEB_ACCESS_TOKEN"),
                     CookieHeader = Environment.GetEnvironmentVariable("CHATGPT_WEB_COOKIE"),
-                    UserAgent = Environment.GetEnvironmentVariable("CHATGPT_WEB_USER_AGENT") ?? "ChatGPTWebSdk/0.1"
+                    UserAgent = Environment.GetEnvironmentVariable("CHATGPT_WEB_USER_AGENT") ?? "ChatGPTWebSdk/2.0"
                 } }],
                 Clients = [new() { ApiKey = key, AccountId = "default", UserId = Environment.GetEnvironmentVariable("CHATGPT_WEB_PROXY_USER") ?? "default" }],
                 SessionDirectory = Environment.GetEnvironmentVariable("CHATGPT_WEB_SESSION_DIRECTORY") ?? ".sessions"
@@ -41,6 +41,12 @@ public sealed class ProxyConfiguration
             throw new InvalidDataException("Configure accounts and clients; every client needs an API key of at least 16 characters and a configured account.");
         if (config.Accounts.Select(a => a.Id).Distinct().Count() != config.Accounts.Count || config.Clients.Select(c => c.ApiKey).Distinct().Count() != config.Clients.Count)
             throw new InvalidDataException("Account IDs and client API keys must be unique.");
+        foreach (var group in config.Clients.GroupBy(c => (c.AccountId, c.UserId)))
+        {
+            var permissions = group.First().McpServers.ToHashSet(StringComparer.Ordinal);
+            if (group.Any(c => !permissions.SetEquals(c.McpServers)))
+                throw new InvalidDataException("Keys sharing an account and user must have identical MCP permissions.");
+        }
         if (config.Mode is not ("apiOnly" or "externalApi") || config.HttpDriver != "dotNet") throw new InvalidDataException("Invalid web mode or HTTP driver.");
         return config;
     }

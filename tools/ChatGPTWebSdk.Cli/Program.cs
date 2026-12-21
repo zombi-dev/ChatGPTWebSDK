@@ -35,7 +35,7 @@ try
         if (!OperatingSystem.IsWindows()) outputOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         await using (var destination = new FileStream(output, outputOptions))
             await JsonSerializer.SerializeAsync(destination, configuration, json);
-        Console.WriteLine($"Imported configuration to {output}. The proxy API key and session credentials are stored there; no requests were replayed.");
+        Console.WriteLine("Imported configuration to the chosen private path. The proxy API key and session credentials are stored there; no requests were replayed.");
         Console.WriteLine(JsonSerializer.Serialize(import.Report, json));
         return 0;
     }
@@ -50,7 +50,6 @@ try
             new() { BaseUri = new(config["baseUri"]?.GetValue<string>() ?? "https://chatgpt.com/"), Endpoints = profile });
         var models = await transport.GetModelsAsync(account["id"]!.GetValue<string>());
         Console.WriteLine("Authenticated models request succeeded.");
-        if (models["models"] is JsonArray modelList) Console.WriteLine("Available model slugs: " + string.Join(", ", modelList.Select(m => m!["slug"]?.GetValue<string>())));
         if (args.Length == 4 && args[2] == "--send")
         {
             var scope = new ConversationScope(account["id"]!.GetValue<string>(), "sdk-smoke", Guid.NewGuid().ToString("N"));
@@ -65,7 +64,7 @@ try
             if (remote["mapping"] is not JsonObject mapping || !mapping.Any(n => n.Value?["message"]?["id"]?.GetValue<string>() == first.Response.MessageId) ||
                 !mapping.Any(n => n.Value?["message"]?["id"]?.GetValue<string>() == second.Response.MessageId))
                 throw new SdkException("The remote conversation did not contain both generated messages.", "live_remote_verification_failed");
-            Console.WriteLine($"Live two-turn continuation and independent remote history read succeeded: {second.ConversationUrl}");
+            Console.WriteLine("Live two-turn continuation and independent remote history read succeeded.");
             Console.WriteLine("The smoke conversation is retained for review.");
         }
         else if (args.Length != 2) throw new ArgumentException("Usage: smoke <config.session.json> [--send <web-model-slug>]");
@@ -99,7 +98,6 @@ try
             if (remote["mapping"] is not JsonObject mapping || !state.History.All(m => mapping.Any(n => n.Value?["message"]?["id"]?.GetValue<string>() == m.Id)))
                 throw new SdkException("Independent remote read did not confirm every SDK message.", "live_remote_verification_failed");
             Console.WriteLine("Live official ChatClient: two appended turns remembered the marker, and an independent HTTP read confirmed the remote messages.");
-            Console.WriteLine("Review URL: https://chatgpt.com/c/" + state.ConversationId);
         }
         else if (args.Length != 2) throw new ArgumentException("Usage: smoke-sdk <config.session.json> [--send <web-model-slug>]");
         return 0;
@@ -121,8 +119,11 @@ try
         var state = await runtime.Web.GetStateAsync(scope);
         if (state.ConversationId is null) throw new ArgumentException("This SDK thread has no known remote conversation.");
         var remote = await runtime.Web.Transport.GetConversationAsync(scope.AccountId, state.ConversationId);
-        await File.WriteAllTextAsync(args[3], remote.ToJsonString(json));
-        Console.WriteLine("Private remote snapshot saved to the chosen local path. Conversation: https://chatgpt.com/c/" + state.ConversationId);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await using (var file = new FileStream(args[3], options))
+            await JsonSerializer.SerializeAsync(file, remote, json);
+        Console.WriteLine("Private remote snapshot saved to the chosen local path.");
         if (args.Length == 5 && args[4] == "--reconcile")
         {
             await runtime.Web.ReconcileAsync(scope);
@@ -154,7 +155,6 @@ try
         if (remote["mapping"] is not JsonObject mapping || !state.History.All(m => mapping.Any(n => n.Value?["message"]?["id"]?.GetValue<string>() == m.Id)))
             throw new SdkException("Independent remote history check failed after restart.", "live_remote_verification_failed");
         Console.WriteLine("Official ChatClient restart continuation remembered the marker, and every local message was confirmed in the remote conversation graph.");
-        Console.WriteLine("Review URL: https://chatgpt.com/c/" + state.ConversationId);
         return 0;
     }
     if (args.Length == 4 && args[0] == "manage-sdk")
@@ -191,7 +191,6 @@ try
         var scope = runtime.ResolveScope(runtime.ClientKey, thread);
         var official = runtime.CreateClient(threadId: thread);
         var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAdUlEQVR4nO3PAQkAMAzAsIm9fwu7jDIIVEA68/Z2vcBALTBQCwzUAgO1wEAtMFALDNQCA7XAQC0wUAsM1AIDtcBALTBQCwzUAgO1wEAtMFALDNQCA7XAQC0wUAsM1AIDtcBALTBQCwzUAgO1wEAtMFALDOzpPp47MUsiR9jcAAAAAElFTkSuQmCC");
-        Console.WriteLine("Disposable feature test thread: " + thread);
         if (feature == "upload")
         {
             var files = official.GetOpenAIFileClient();
@@ -294,15 +293,7 @@ try
 
 catch (Exception ex)
 {
-    Console.Error.WriteLine(ex is SdkException sdk ? $"{sdk.Code}: {sdk.Message}" : ex is System.ClientModel.ClientResultException result ? $"SDK HTTP {result.Status}: the virtual endpoint rejected the operation." : $"{ex.GetType().Name}: The operation failed. Check the input file, JSON format, file permissions and network configuration.");
-    if (Environment.GetEnvironmentVariable("CHATGPT_WEB_DIAGNOSTICS") == "1")
-    {
-        Console.Error.WriteLine(ex.StackTrace);
-        if (ex is System.ClientModel.ClientResultException resultError)
-        {
-            try { var error = JsonNode.Parse(resultError.GetRawResponse()?.Content.ToString() ?? "{}"); Console.Error.WriteLine("Error code: " + error?["error"]?["code"]?.GetValue<string>()); } catch { }
-        }
-    }
+    Console.Error.WriteLine(ex is SdkException sdk ? sdk.StatusCode is { } status ? $"SDK request failed (HTTP {(int)status})." : "SDK request failed. Check credentials and configuration." : ex is System.ClientModel.ClientResultException result ? $"SDK HTTP {result.Status}: the virtual endpoint rejected the operation." : $"{ex.GetType().Name}: The operation failed. Check the input file, JSON format, file permissions and network configuration.");
     return 1;
 }
 
@@ -314,7 +305,6 @@ static async Task VerifyRemote(global::OpenAI.ChatGPTWebRuntime runtime, Convers
     var remote = await runtime.Web.Transport.GetConversationAsync(scope.AccountId, state.ConversationId!);
     if (remote["mapping"] is not JsonObject mapping || !state.History.All(m => mapping.Any(n => n.Value?["message"]?["id"]?.GetValue<string>() == m.Id)))
         throw new SdkException("Independent remote graph did not confirm every local message.", "live_remote_verification_failed");
-    Console.WriteLine("Verified remote conversation: https://chatgpt.com/c/" + state.ConversationId);
 }
 
 static async Task VerifyManagement(global::OpenAI.ChatGPTWebRuntime runtime, ConversationScope scope, string model)

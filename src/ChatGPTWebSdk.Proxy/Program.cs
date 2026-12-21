@@ -11,6 +11,7 @@ using ChatGPTWebSdk.Web;
 using ChatGPTWebSdk.Mcp;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 64 * 1024 * 1024);
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))) builder.WebHost.UseUrls("http://127.0.0.1:5088");
 var config = ProxyConfiguration.Load();
@@ -41,6 +42,8 @@ app.Use(async (ctx, next) =>
         var identity = config.Clients.FirstOrDefault(c => CryptographicOperations.FixedTimeEquals(key, Encoding.UTF8.GetBytes(c.ApiKey)))
             ?? throw new SdkException("Invalid proxy API key.", "authentication_required", System.Net.HttpStatusCode.Unauthorized);
         var thread = ctx.Request.Headers["X-ChatGPT-Thread-Id"].FirstOrDefault() ?? "default";
+        if (thread.StartsWith("__sdk_", StringComparison.Ordinal))
+            throw new SdkException("Choose a non-reserved thread name.", "invalid_thread", System.Net.HttpStatusCode.BadRequest);
         ctx.Items["scope"] = new ConversationScope(identity.AccountId, identity.UserId, thread);
         ctx.Items["allowLink"] = identity.AllowConversationLinking;
         await next(ctx);

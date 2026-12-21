@@ -27,13 +27,32 @@ public sealed class HarImport
 /// <summary>Reads captures locally. Never replays captured turns or imports transient challenge tokens.</summary>
 public static class HarCapture
 {
+    // Only static, SDK-defined templates may appear in printable reports.
+    private static readonly ILookup<int, string[]> ReportRoutes = WebCapturedOperationsClient.Operations
+        .Select(o => o.Path).Concat(["api/auth/session", "backend-api/tbo/{dot_id}",
+            "backend-api/messaging/rooms/{room_id}", "backend-api/messaging/rooms/{room_id}/messages"])
+        .Distinct(StringComparer.Ordinal).Select(p => p.Split('/')).OrderBy(p => p.Count(s => s.StartsWith('{')))
+        .ToLookup(p => p.Length);
+
+    private static string ReportPath(string path)
+    {
+        var segments = path.TrimStart('/').Split('/');
+        foreach (var route in ReportRoutes[segments.Length])
+        {
+            int i = 0;
+            while (i < segments.Length && (route[i].StartsWith('{') || route[i] == segments[i])) i++;
+            if (i == segments.Length) return "/" + string.Join('/', route);
+        }
+        return "/backend-api/{unmapped}";
+    }
+
     public static async Task<HarImport> ImportAsync(Stream stream, CancellationToken ct = default)
     {
         var har = await JsonNode.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
         var entries = har?["log"]?["entries"] as JsonArray ?? throw new InvalidDataException("Not a HAR with log.entries.");
         string? accessToken = null, cookie = null;
         DateTimeOffset? expiresAt = null;
-        string userAgent = "ChatGPTWebSdk/0.1";
+        string userAgent = "ChatGPTWebSdk/2.0";
         var contextHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var summaries = new List<CaptureEntry>();
         var profile = new WebEndpointProfile();
@@ -45,6 +64,7 @@ public static class HarCapture
         JsonObject defaults = new(), requirementsBody = new();
         foreach (var entry in entries)
         {
+            ct.ThrowIfCancellationRequested();
             var request = entry?["request"];
             if (!Uri.TryCreate(request?["url"]?.GetValue<string>(), UriKind.Absolute, out var uri) ||
                 uri.Scheme != "https" || uri.Host is not ("chatgpt.com" or "chat.openai.com") || !uri.IsDefaultPort) continue;
@@ -67,16 +87,21 @@ public static class HarCapture
             var response = entry?["response"];
             var content = response?["content"];
             var responseText = content?["text"]?.GetValue<string>();
+            var hasResponse = !string.IsNullOrEmpty(responseText);
+            if (path != "/api/auth/session" && !path.Contains("/chat-requirements", StringComparison.Ordinal)) responseText = null;
             if (content?["encoding"]?.GetValue<string>() == "base64" && responseText is not null)
             {
                 try { responseText = Encoding.UTF8.GetString(Convert.FromBase64String(responseText)); }
                 catch (FormatException) { responseText = null; }
             }
             var method = request?["method"]?.GetValue<string>() ?? "";
-            summaries.Add(new(method, path, response?["status"]?.GetValue<int>() ?? 0, content?["mimeType"]?.GetValue<string>(),
-                headers.ContainsKey("Authorization"), headers.ContainsKey("Cookie") || request?["cookies"] is JsonArray { Count: > 0 }, !string.IsNullOrEmpty(responseText)));
+            var mime = content?["mimeType"]?.GetValue<string>()?.Split(';', 2)[0].Trim().ToLowerInvariant();
+            summaries.Add(new(method is "GET" or "POST" or "PUT" or "DELETE" or "PATCH" or "HEAD" or "OPTIONS" ? method : "OTHER",
+                ReportPath(path), response?["status"]?.GetValue<int>() ?? 0,
+                mime is "application/json" or "application/octet-stream" or "text/event-stream" or "application/x-ndjson" or "text/plain" or "text/html" ? mime : null,
+                headers.ContainsKey("Authorization"), headers.ContainsKey("Cookie") || request?["cookies"] is JsonArray { Count: > 0 }, hasResponse));
             JsonObject? body = null;
-            if (request?["postData"]?["text"]?.GetValue<string>() is { } text)
+            if (method == "POST" && path.EndsWith("/conversation", StringComparison.Ordinal) && request?["postData"]?["text"]?.GetValue<string>() is { } text)
             {
                 try { body = JsonNode.Parse(text) as JsonObject; } catch (JsonException) { }
             }
@@ -128,6 +153,8 @@ public static class HarCapture
                     if (body[name] is { } value) defaults[name] = value.DeepClone();
             }
         }
+        if (WebAuthentication.ReadAccessTokenExpiry(accessToken) is { } tokenExpiry && (expiresAt == null || tokenExpiry < expiresAt))
+            expiresAt = tokenExpiry;
         return new()
         {
             Credentials = new() { AccessToken = accessToken, CookieHeader = cookie, ExpiresAt = expiresAt, UserAgent = userAgent, Headers = contextHeaders },

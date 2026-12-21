@@ -111,7 +111,8 @@ public sealed class ChatGptWebClient(ChatGptWebTransport transport, IConversatio
             if (lease.State.ConversationId is not null || lease.State.History.Count > 0)
             { await lease.DisposeAsync().ConfigureAwait(false); throw new SdkException("Select a new thread ID for a temporary chat.", "conversation_mode_conflict", HttpStatusCode.Conflict); }
             lease.State.TemporaryChat = true;
-            await lease.SaveAsync(ct).ConfigureAwait(false);
+            try { await lease.SaveAsync(ct).ConfigureAwait(false); }
+            catch { await lease.DisposeAsync().ConfigureAwait(false); throw; }
         }
         if (lease.State.TemporaryChat == true)
         {
