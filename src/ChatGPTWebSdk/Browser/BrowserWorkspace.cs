@@ -14,6 +14,7 @@ internal sealed partial class BrowserWorkspace(Uri origin, BrowserOptions option
     private LocalWebDriver Driver => _driver ?? throw new InvalidOperationException();
     private string? _owner;
     private bool _confirmed;
+    private bool _sawVerification;
     private int _disposed;
     private BrowserStage? _stage;
 
@@ -36,7 +37,14 @@ internal sealed partial class BrowserWorkspace(Uri origin, BrowserOptions option
             if (_driver != null) return;
             Report(BrowserStage.Starting);
             _driver = await LocalWebDriver.LaunchAsync(options, ct).ConfigureAwait(false);
-            await NavigateAsync(origin, ct).ConfigureAwait(false);
+            try { await NavigateAsync(origin, ct).ConfigureAwait(false); }
+            catch
+            {
+                var failed = _driver;
+                _driver = null;
+                await failed.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
         catch { _gate.Release(); throw; }
     }
@@ -70,6 +78,7 @@ internal sealed partial class BrowserWorkspace(Uri origin, BrowserOptions option
     private async Task WaitForSignInAsync(CancellationToken ct)
     {
         var timer = Stopwatch.StartNew();
+        _sawVerification = false;
         while (timer.Elapsed < options.Timeout)
         {
             JsonNode raw;
@@ -81,6 +90,7 @@ internal sealed partial class BrowserWorkspace(Uri origin, BrowserOptions option
                 continue;
             }
             var stage = Enum.Parse<BrowserStage>(raw.GetValue<string>());
+            if (stage == BrowserStage.VerificationRequired) _sawVerification = true;
             if (stage == BrowserStage.SignInRequired) _confirmed = false;
             if (stage == BrowserStage.Ready)
             {
@@ -97,6 +107,7 @@ internal sealed partial class BrowserWorkspace(Uri origin, BrowserOptions option
             Report(stage);
             await Task.Delay(TimeSpan.FromMilliseconds(650), ct).ConfigureAwait(false);
         }
+        if (_sawVerification && _stage == BrowserStage.Opening) Report(BrowserStage.VerificationRequired);
         throw TimeoutFailure();
     }
 

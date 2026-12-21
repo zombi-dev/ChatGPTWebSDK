@@ -28,7 +28,8 @@ internal sealed class BrowserTurn
             message["content"]?["parts"] is not JsonArray { Count: 1 } parts ||
             parts[0] is not JsonValue value || !value.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text))
             throw new UnsupportedWebFeatureException("browser turn without one text input");
-        if (message["metadata"] is JsonObject { Count: > 0 } || message["content"].Text("content_type") is not (null or "text"))
+        if (message["metadata"] is JsonObject fields && fields.Any(field =>
+            field.Key != "attachments" || field.Value is not JsonArray { Count: 0 }) || message["content"].Text("content_type") is not (null or "text"))
             throw new UnsupportedWebFeatureException("web attachment IDs or message metadata in the browser. Use WebInputMessage.WithBrowserFile");
         if (body["service_tier"] != null || body["model_selection"] != null)
             throw new UnsupportedWebFeatureException("merged picker service tier in the browser");

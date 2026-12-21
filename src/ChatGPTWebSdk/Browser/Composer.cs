@@ -45,6 +45,11 @@ internal sealed partial class BrowserWorkspace
           else if (picker && picker.getAttribute('aria-expanded')!=='true' && items.length===0) picker.click();
           return {};
         }
+        if (op==='temporary') {
+          const toggle = one('[data-testid=temporary-chat-button],[data-testid=temporary-chat-toggle],button[aria-label="Turn on temporary chat" i]');
+          if (!temp && toggle && !stop && !draft?.trim()) {toggle.click();return {clicked:true};}
+          return {clicked:false};
+        }
         if (op==='file') return {input:document.querySelector('input[type=file]:not(:disabled)')};
         if (op==='insert') {
           if (!editor || !editor.closest('form,main,[role=main]') || draft?.trim() || stop) return {error:'draft'};
@@ -85,6 +90,7 @@ internal sealed partial class BrowserWorkspace
     private static bool LocationMatches(JsonNode page, BrowserTurn turn)
     {
         if (turn.Temporary != Flag(page, "temp")) return false;
+        if (turn.Gizmo == null && page.Text("project") != null) return false;
         if (turn.Gizmo != null && page.Text("project") is null) return false;
         if (turn.Gizmo != null && page.Text("project") != turn.Gizmo &&
             !page.Required("project").StartsWith(turn.Gizmo + "-", StringComparison.Ordinal)) return false;
@@ -116,6 +122,8 @@ internal sealed partial class BrowserWorkspace
     {
         await WaitForSignInAsync(ct).ConfigureAwait(false);
         var page = await InspectAsync("inspect", null, ct).ConfigureAwait(false);
+        if (_temporaryHandle != null && turn.Conversation != _temporaryHandle && Flag(page, "temp"))
+            throw new SdkException("This browser has an open temporary chat. Use a second WebSession or close this session first.", "browser_temporary_active");
         if (Flag(page, "busy") || Flag(page, "draft") || Flag(page, "attached"))
             throw new SdkException("The browser has a draft, attachment or active response. Finish or discard it first.", "browser_busy");
         if (turn.Temporary && turn.Conversation != null && turn.Conversation != _temporaryHandle)
@@ -129,7 +137,9 @@ internal sealed partial class BrowserWorkspace
                 turn.Gizmo?.StartsWith("g-p-", StringComparison.Ordinal) == true ? "project" : "";
             if (turn.Temporary) path += "?temporary-chat=true";
             _temporaryHandle = null;
-            await NavigateAsync(new Uri(origin, path), ct).ConfigureAwait(false);
+            bool toggled = turn.Temporary && turn.Gizmo == null && page.Text("path") == "/" && page.Text("user") == null &&
+                Flag(await InspectAsync("temporary", null, ct).ConfigureAwait(false), "clicked");
+            if (!toggled) await NavigateAsync(new Uri(origin, path), ct).ConfigureAwait(false);
             await WaitForSignInAsync(ct).ConfigureAwait(false);
         }
 
@@ -198,12 +208,12 @@ internal sealed partial class BrowserWorkspace
                 await Task.Delay(options.PollInterval, ct).ConfigureAwait(false);
                 var page = await InspectAsync("read", turn.Text, ct).ConfigureAwait(false);
                 if (Flag(page, "challenge")) { Report(BrowserStage.VerificationRequired); continue; }
+                Report(BrowserStage.Streaming);
                 if (Flag(page, "failed")) throw new SdkException("ChatGPT displayed a generation error. Review the page before retrying.", "browser_generation_failed");
                 if (page.Text("user") is not { } current || current == prior) continue;
                 if (!Flag(page, "userMatches") || turn.UserMessageId != null && current != turn.UserMessageId)
                     throw new SdkException("The visible user message differs from the submitted turn.", "browser_turn_mismatch");
                 var first = turn.UserMessageId == null;
-                turn.UserMessageId = JsonFields.Identifier(current);
                 if (turn.Temporary && Flag(page, "temp") && page["chat"] == null)
                     conversation ??= _temporaryHandle = "browser-temp-" + Guid.NewGuid().ToString("N");
                 else if (!turn.Temporary && page.Text("chat") is { } chat)
@@ -212,6 +222,7 @@ internal sealed partial class BrowserWorkspace
                     conversation = JsonFields.Identifier(chat);
                 }
                 else continue;
+                turn.UserMessageId = JsonFields.Identifier(current);
                 if (first) yield return BrowserTurn.Snapshot(conversation, null, null);
                 if (page.Text("assistant") is not { } assistant || page.Text("text") is not { Length: > 0 } text) continue;
                 if (replyId != null && replyId != assistant || assistant == turn.Parent)

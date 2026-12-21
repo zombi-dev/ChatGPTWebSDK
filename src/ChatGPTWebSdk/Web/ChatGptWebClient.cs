@@ -180,7 +180,7 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         if (request.Preset != null && request.TemporaryChat)
             throw new UnsupportedWebFeatureException("merged picker selection in a temporary chat");
         if (request.Preset != null && state.ConversationId != null && state.ConversationOrigin != "tpp" ||
-            request.Preset == null && state.ConversationOrigin == "tpp")
+            request.Preset == null && state.ConversationOrigin == "tpp" && !state.BrowserManaged && transport.Mode != WebExecutionMode.BrowserOnly)
             throw new SdkException("Use a merged picker preset for merged chats and a regular model for other chats.", "conversation_origin_conflict", HttpStatusCode.Conflict);
         if (request.Preset == null && request.ServiceTier != null)
             throw new ArgumentException("A service tier requires a picker preset.");
@@ -205,6 +205,8 @@ public sealed partial class ChatGptWebClient(ChatGptWebTransport transport, ICon
         var parent = state.ParentMessageId;
         if (request.Action is WebTurnAction.Edit or WebTurnAction.Regenerate)
         {
+            if (transport.Mode == WebExecutionMode.BrowserOnly || state.BrowserManaged && state.TemporaryChat == true)
+                throw new UnsupportedWebFeatureException("editing or regenerating this browser conversation");
             if (state.ConversationId is null || request.ExpectedHistory is not null) throw new ArgumentException("Editing or regenerating requires a linked conversation and native input.");
             var index = request.Action == WebTurnAction.Edit ? state.History.FindIndex(m => m.Id == request.EditMessageId && m.Role == "user") : state.History.FindLastIndex(m => m.Role == "user");
             if (index < 0) throw new ArgumentException("The selected user message is not on this conversation's current branch.");
