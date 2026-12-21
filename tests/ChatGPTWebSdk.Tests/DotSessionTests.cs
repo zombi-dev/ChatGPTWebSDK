@@ -28,6 +28,8 @@ public sealed class DotSessionTests
         public Func<string,int,JsonObject>? Page;
         public int Reads, Posts, Receipts;
         public bool LoseResponse;
+        public string LiveRoom = "room";
+        public HttpStatusCode? ActivityError;
         public Guid? LastSent;
         public static JsonObject Message(string id, string sender = "bot", bool deleted = false) => new()
         {
@@ -46,6 +48,27 @@ public sealed class DotSessionTests
                 case "/backend-api/tbo/by-thread/root":
                 case "/backend-api/tbo/dot~id": return FakeWebHandler.Json(Profile);
                 case "/backend-api/tbo/dot~id/threads": return FakeWebHandler.Json(JsonFields.Parse("""{"items":[{"thread_id":"root","is_dot_managed":true}],"cursor":"next"}"""));
+                case "/backend-api/tbo/dot~id/activity/header" when ActivityError.HasValue: return new(ActivityError.Value);
+                case "/backend-api/messaging/rooms/room/live":
+                    Assert.Equal(HttpMethod.Post, request.Method);
+                    Assert.Null(request.Content);
+                    var ready = new JsonObject { ["room_id"] = LiveRoom, ["type"] = "calpico-room-live-ready", ["version"] = 1 };
+                    return new(HttpStatusCode.OK) { Content = new StringContent("data: " + ready.ToJsonString() +
+                        "\r\n\r\ndata: {\"type\":\"new-event\"}\n\n", System.Text.Encoding.UTF8, "text/event-stream") };
+                case "/backend-api/messaging/rooms/room/browser-activity/cursor":
+                    Assert.Equal(HttpMethod.Post,request.Method);
+                    Assert.Equal("?message_id=m",url.Query);
+                    return new(HttpStatusCode.OK) { Content = new StringContent("""
+                    {"type":"future"}
+                    {"type":"browser-cursor-target","payload":{"x":2.5,"y":4.5,"sequence":1,"tab_id":"private"}}
+                    """, System.Text.Encoding.UTF8, "application/x-ndjson") };
+                case "/backend-api/messaging/rooms/room/browser-activity":
+                    Assert.Contains("min_updated_at=", url.Query);
+                    return FakeWebHandler.Json(JsonFields.Parse("""{"turn_ended":true,"activity_title":"private","preview_url":"private"}"""));
+                case "/backend-api/tbo/dot~id/channels/slack":
+                    return FakeWebHandler.Json(JsonFields.Parse("""{"connection":null,"workspaces":[]}"""));
+                case "/backend-api/tbo/dot~id/channels/email":
+                    return FakeWebHandler.Json(JsonFields.Parse("""{"aeon_id":"dot~id","status":"active","email_address":"private"}"""));
                 case "/backend-api/tbo/dot~id/activity/header": return FakeWebHandler.Json(JsonFields.Parse("""{"text":"status","should_shimmer_dot_name":true}"""));
                 case "/backend-api/tbo/dot~id/activity/topics": return FakeWebHandler.Json(JsonFields.Parse("""{"data":[{"id":"topic","status":"active"}]}"""));
                 case "/backend-api/messaging/rooms/room": return FakeWebHandler.Json(Room);
@@ -247,5 +270,49 @@ public sealed class DotSessionTests
         await web.OpenAsync("c");
         Assert.Equal(2, reads);
         Assert.Equal("conversation_mismatch", (await Assert.ThrowsAsync<SdkException>(() => web.OpenAsync("mismatch"))).Code);
+    }
+
+    [Fact]
+    public async Task NativeEventStreamsExposeOnlyObservedFields()
+    {
+        var fixture = new Rooms();
+        fixture.Room["user_room_settings"] = new JsonObject { ["notification_setting"] = "mentions" };
+        using var http = new HttpClient(fixture);
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        Assert.Equal("mentions",room.Settings.NotificationSetting);
+        Assert.Throws<ArgumentException>(() => web.Chat(room.Scope.ThreadId));
+        var notifications = await room.SubscribeAsync().ToListAsync();
+        Assert.Equal([DotNotificationKind.Ready, DotNotificationKind.Unknown], notifications.Select(n => n.Kind));
+        var cursor = Assert.Single(await room.WatchCursorAsync("m").ToListAsync());
+        Assert.Equal(2.5, cursor.X);
+        Assert.Equal(4.5, cursor.Y);
+        Assert.DoesNotContain("private",cursor.ToString());
+        var activity = await room.GetBrowserActivityAsync("m", DateTimeOffset.UnixEpoch);
+        Assert.True(activity.TurnEnded);
+        Assert.DoesNotContain("private",activity.ToString());
+        Assert.False((await room.GetSlackStatusAsync()).ConnectionPresent);
+        Assert.Equal("active",(await room.GetEmailStatusAsync()).Status);
+        Assert.Equal(0,fixture.Receipts);
+    }
+
+    [Fact]
+    public async Task RejectOtherRoomsEvenOnReadyEvents()
+    {
+        using var http = new HttpClient(new Rooms { LiveRoom = "other" });
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        var error = await Assert.ThrowsAsync<SdkException>(async () => await room.SubscribeAsync().ToListAsync());
+        Assert.Equal("dot_room_mismatch", error.Code);
+    }
+
+    [Theory, InlineData(401), InlineData(403), InlineData(404), InlineData(500)]
+    public async Task OptionalActivityOnlyTreatsNotFoundAsAbsent(int status)
+    {
+        using var http = new HttpClient(new Rooms { ActivityError = (HttpStatusCode)status });
+        await using var web = Session(http);
+        var room = await web.Dots.OpenAsync("dot~id");
+        if (status == 404) Assert.Null(await room.TryGetActivityAsync());
+        else Assert.Equal((HttpStatusCode)status, (await Assert.ThrowsAsync<SdkException>(() => room.TryGetActivityAsync())).StatusCode);
     }
 }
