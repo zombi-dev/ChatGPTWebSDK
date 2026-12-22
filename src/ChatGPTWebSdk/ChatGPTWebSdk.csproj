@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <PackageId>ChatGPTWebSdk</PackageId>
-    <Description>C# SDK for ChatGPT, Dots, Codex, OpenAI Responses, MCP, files and streaming. Native by default with optional Hybrid and BrowserOnly execution.</Description>
+    <Description>C# SDK for ChatGPT plans, Codex, OpenAI and compatible API providers. Stream named chats, connect IChatClient, work with Dots, attach files and use MCP tools.</Description>
     <PackageLicenseExpression>MIT AND Apache-2.0</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

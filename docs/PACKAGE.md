@@ -1,4 +1,4 @@
-# ChatGPT Web SDK for C# 2.0
+# ChatGPT Web SDK for C# 2.1
 
 Build a chat client on .NET 8 or later. Choose an explicit backend. The default `ApiOnly` mode requires no browser. Opt into `Hybrid` or `BrowserOnly` for an interactive workflow with locally installed Chrome or Chromium and a matching ChromeDriver.
 
@@ -9,6 +9,23 @@ Build a chat client on .NET 8 or later. Choose an explicit backend. The default 
 | `ChatGPTWebSdk.OpenAI` | You need the replacement `OpenAI.dll` with compatible client constructors. |
 
 Reference only one OpenAI integration. Both depend on the core package. Keep the core and the integration on the same version.
+
+## Stream with an API key
+
+Supply `OPENAI_API_KEY` and `OPENAI_MODEL` privately. OpenAI Responses is the default.
+
+```csharp
+using ChatGPTWebSdk.OpenAI;
+
+using var api = new ApiSession(Environment.GetEnvironmentVariable("OPENAI_API_KEY")!);
+var chat = api.OpenChat(Environment.GetEnvironmentVariable("OPENAI_MODEL")!, "voyage");
+await foreach (var token in chat.StreamAsync("Suggest a name for a ship."))
+    Console.Write(token);
+Console.WriteLine();
+Console.WriteLine(await chat.SendAsync("Why that name?"));
+```
+
+Use `new ApiSession(providerKey, baseUri: ApiEndpoints.Gemini)` or a trusted API root for another Chat Completions provider. For a provider with its own authenticated `IChatClient`, use `ApiChat.FromClient(client, model)`. Each API chat sends its completed local text history with each turn. Provider usage may be billed. See [keys, providers and local models](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/GUIDE.md#chat-with-an-api-key).
 
 ## Stream with your ChatGPT plan
 
@@ -25,7 +42,7 @@ await foreach (var delta in chat.StreamAsync("Give me a short greeting."))
 
 For eligible accounts your browser handles consent and subsequent requests use your [ChatGPT plan](https://chatgpt.com/settings/usage). The SDK sends messages automatically. A plan thread keeps its text history in the SDK and never creates a chat in the website sidebar. Use `temporary: true` for a separate memory-only thread. Already using a `WebSession`? Call `web.PlanChat(plan, "support")` to use its application scope and store. See [extension pairing, attachments and limits](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/BROWSER.md#stream-with-your-signed-in-browser).
 
-## Platform request
+## Low-level platform request
 
 Set `OPENAI_API_KEY` and `OPENAI_MODEL` through your application's secret manager and configuration. This example uses the paid platform API.
 

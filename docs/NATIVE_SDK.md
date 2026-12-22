@@ -1,19 +1,19 @@
 # Use the official C# SDK alongside ChatGPT web and Codex
 
-Install `ChatGPTWebSdk.Native` to keep the unmodified official `OpenAI` NuGet package. This integration depends on OpenAI 2.14.0 and returns its real client types for all three methods. Use it instead of `ChatGPTWebSdk.OpenAI`, the alternative drop-in replacement that supplies its own `OpenAI.dll`. Never reference both alternatives in one project.
+Install `ChatGPTWebSdk.Native` to keep the unmodified official `OpenAI` NuGet package. This integration depends on OpenAI 2.14.0 and returns its real client types for each backend. Use it instead of `ChatGPTWebSdk.OpenAI`, the alternative drop-in replacement that supplies its own `OpenAI.dll`. Never reference both alternatives in one project.
 
 OpenAI 2.14 requires ClientModel 1.15 for some public streaming signatures. The integration bounds that dependency below 1.16 and checks public signatures during tests. Applications requiring ClientModel 1.16 should use the drop-in package's compatibility facade or upgrade both official SDK and integration together once supported; forcing an incompatible dependency can break other native feature clients even when Chat/Responses work.
 
 Packages are distributed as GitHub release downloads, rather than through the public NuGet registry. Download these two files from the [release assets](https://github.com/zombi-dev/ChatGPTWebSDK/releases) or your local build into one folder:
 
-- `ChatGPTWebSdk.Native.2.0.0.nupkg`
-- `ChatGPTWebSdk.2.0.0.nupkg`
+- `ChatGPTWebSdk.Native.2.1.0.nupkg`
+- `ChatGPTWebSdk.2.1.0.nupkg`
 
 Add that folder as a NuGet source, keeping nuget.org enabled for the official SDK and other dependencies, then install from your application's directory:
 
 ```sh
 dotnet nuget add source "/absolute/path/to/downloaded-packages" --name ChatGPTWebSdk-local
-dotnet add package ChatGPTWebSdk.Native --version 2.0.0
+dotnet add package ChatGPTWebSdk.Native --version 2.1.0
 ```
 
 ```csharp
@@ -51,8 +51,25 @@ All clients can coexist in the same process. Native constructors such as `new Op
 
 The drop-in `ChatGPTWebSdk.OpenAI` package exposes the same `ChatGPTOfficial` helper in the `OpenAI` namespace. It explicitly bypasses global web initialization, allowing an API-key client and a web client in that process too.
 
+## Connect a compatible API
+
+```csharp
+using ChatGPTWebSdk.Native;
+using ChatGPTWebSdk.OpenAI;
+
+var provider = ChatGPTOfficial.CreateCompatibleClient(
+    Environment.GetEnvironmentVariable("GEMINI_API_KEY")!,
+    ApiEndpoints.Gemini);
+var client = provider.GetChatClient(Environment.GetEnvironmentVariable("GEMINI_MODEL")!);
+var reply = await client.CompleteChatAsync("Name a constellation.");
+Console.WriteLine(reply.Value.Content[0].Text);
+```
+
+The same factory is available as `OpenAI.ChatGPTOfficial` in the drop-in package. Pass a trusted HTTPS API root (or loopback HTTP) and the key for that provider. The helper configures fresh options in place, rejects conflicting endpoints and preserves a supplied pipeline transport. The provider controls which operations it accepts. To get automatic local history, use [`ApiSession.OpenChat`](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/GUIDE.md#chat-with-an-api-key).
+
 | Method | Authentication | Conversation behavior | Features |
 | --- | --- | --- | --- |
+| Compatible API | Provider key | Your application supplies messages | Client methods supported by that endpoint |
 | Official API | API key / native SDK authentication | Official Responses/Conversations contracts | Unmodified platform API behavior, including APIs unavailable on the website |
 | ChatGPT website | Extension export, HAR or supplied web credentials | Real linked ChatGPT chat, project or temporary chat | Documented web mappings and hidden-conversation MCP tools |
 | Codex OAuth | Explicit OAuth session / Codex auth file | Bounded local replay, stateless upstream | Responses, Chat, tools, model discovery and image generation/editing |

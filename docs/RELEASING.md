@@ -8,12 +8,12 @@
 
 ## Local rehearsal
 
-Start with a clean checkout. Previously generated JSON files under the proxy project's `bin` or `artifacts` folders can enter a later local publish when switching build roots. Check for nested build folders in the archive. The published 2.0.0 proxy was built on a clean hosted runner and contains no such folders.
+Use a clean checkout for the final release. The proxy excludes earlier `bin` and `artifacts` output when switching build roots. Distribution verification rejects archives with nested build folders.
 
 ```powershell
 ./build.ps1 -BuildRoot artifacts/build
 ./tools/Publish-Release.ps1 -ValidateOnly
-node tools/ci/check-commit.cjs HEAD 2.0.0
+node tools/ci/check-commit.cjs HEAD 2.1.0
 ```
 
 The release folder contains the three NuGet packages, managed DLL ZIP, .NET 10 proxy ZIP, Chromium ZIP, Firefox ZIP, unsigned Firefox XPI and `SHA256SUMS.txt` covering the eight binary assets. The native default requires no browser. The SDK and proxy archives include `BROWSER.md` for optional interactive modes. The Linux test job runs real Chromium against a loopback fixture before building. Browser executables and profiles are excluded. Only CI uses `-SkipTests` after the upstream tests have passed. Keep `-ValidateOnly` for local validation.

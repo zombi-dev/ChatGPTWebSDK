@@ -7,13 +7,83 @@ The examples use .NET 8, C# 12, implicit usings and a caller-owned `Cancellation
 | Client | Authentication | Conversation state |
 | --- | --- | --- |
 | `ChatGptPlan` | [Browser consent or extension pairing](BROWSER.md#stream-with-your-signed-in-browser) | Local text history scoped to the verified account, user and thread. Temporary threads use a separate in-memory store. |
-| `ApiSession` | Platform API key or async credential delegate | Server conversation ID or previous response ID |
+| `ApiSession.OpenChat` | API key or async credential delegate | Text history in this session, scoped to user, thread, model, protocol and temporary status |
+| `ApiChat.FromClient` | Your authenticated `IChatClient` | One independent text thread per handle |
+| `ApiSession.Chat` | Platform API key or async credential delegate | Server conversation ID or previous response ID |
 | `WebSession` | Authorized ChatGPT session | Owner-scoped local binding to a ChatGPT conversation graph |
 | `web.Dots` | Same web session, plus separate permission for sends | Verified room membership, message IDs, cursors and settings |
 | `CodexClient` | Installed and signed-in Codex CLI | App-server threads, turns and goals |
 | `ChatGPTCodex` | Explicit OAuth session | Bounded local replay via [OAuth](OAUTH.md) |
 
 Never transfer an ID, model choice or credential between these services. ChatGPT subscriptions and platform billing are independent. The web protocols are unofficial and can change. The default `ApiOnly` client uses managed HTTP. [Hybrid and BrowserOnly](BROWSER.md) opt into a visible browser. The SDK never silently switches backends.
+
+## Chat with an API key
+
+Select a provider at construction. A plain `new ApiSession(apiKey)` uses OpenAI Responses. Use the API root and key issued by a different provider to connect to its Chat Completions service. There is no implicit model lookup, account switch or fallback after an error.
+
+```csharp
+using ChatGPTWebSdk.OpenAI;
+using ChatGPTWebSdk.Accounts;
+
+using var api = new ApiSession(apiKey);
+var chat = api.OpenChat(model, thread: "voyage", userId: "alice");
+var name = await chat.SendAsync("Name our research ship.", ct: ct);
+Console.WriteLine(name);
+await foreach (var text in chat.StreamAsync("Explain the name.", ct: ct))
+    Console.Write(text);
+
+var draft = api.OpenChat(model, "voyage", "alice", temporary: true);
+await draft.SendAsync("Suggest an alternative.", ct: ct);
+await draft.ClearAsync(ct);
+```
+
+### Choose a provider
+
+Use `dotnet run --project examples/Native -- --api-chat` from the source checkout. In the extracted DLL bundle, replace `examples/Native` with `QuickStart`. Append one of these names to `--api-chat`. Supply the listed environment variables through your app or shell's secret store. Type `/clear` to reset history and `/exit` to quit. No browser or ChatGPT login is required. Each message can incur provider charges.
+
+| Argument | C# API root | Key and model variables |
+| --- | --- | --- |
+| `openai` (default) | [`ApiEndpoints.OpenAI`](https://developers.openai.com/api/docs/guides/conversation-state) | `OPENAI_API_KEY`, `OPENAI_MODEL` |
+| `gemini` | [`ApiEndpoints.Gemini`](https://ai.google.dev/gemini-api/docs/openai) | `GEMINI_API_KEY`, `GEMINI_MODEL` |
+| `openrouter` | [`ApiEndpoints.OpenRouter`](https://openrouter.ai/docs/quickstart) | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |
+| `claude` | [`ApiEndpoints.ClaudeCompatibility`](https://platform.claude.com/docs/en/api/openai-sdk) for evaluation | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` |
+| `custom` | Your Chat Completions root | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` |
+| `custom-responses` | Your Responses root | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` |
+
+```csharp
+using var gemini = new ApiSession(geminiKey, baseUri: ApiEndpoints.Gemini);
+var answer = await gemini.OpenChat(geminiModel).SendAsync("Hello!", ct: ct);
+
+using var local = new ApiSession(localKey, baseUri: new Uri("http://127.0.0.1:8080/v1"));
+var other = local.OpenChat(localModel, protocol: ApiChatProtocol.Responses);
+await foreach (var token in other.StreamAsync("Write a label.", ct: ct))
+    Console.Write(token);
+```
+
+Each session sends a bearer key to one trusted root. Use HTTPS, or HTTP on loopback for a local server. Include the API path prefix and omit the operation name, query, fragment and user information. Both forms of the trailing slash work. Never take the root from an untrusted message. The built-in HTTP transport disables cookies and redirects. If you inject an `HttpClient`, set the same policy and keep its default headers free of other credentials. A credential delegate may refresh a key within one account. Create a new session if the account changes.
+
+If the provider offers `GET /models`, use `await api.GetModelsAsync(ct)`. Otherwise pass the exact model ID from its dashboard. Set `protocol: ApiChatProtocol.ChatCompletions` or `ApiChatProtocol.Responses` explicitly to override selection. The SDK appends `chat/completions` or `responses` respectively. Text chat maps optional `ReasoningEffort` to `reasoning_effort` or `reasoning.effort`. Leave it unset unless the selected model supports it. For file inputs, tool calls and server conversations, use the [lower-level platform API](#send-a-platform-request) where available. `OpenChat` never runs tools, including those configured on the session for server-managed turns.
+
+### Use a provider's own SDK
+
+For a provider with another authentication or message format, configure its [Microsoft.Extensions.AI client](https://learn.microsoft.com/en-us/dotnet/ai/ichatclient) with the provider's key. Pass a stateless chat client that accepts message history. The application owns that client, its logging, exceptions and retry policy.
+
+```csharp
+using ChatGPTWebSdk.OpenAI;
+using Microsoft.Extensions.AI;
+
+static ApiChat StartThread(IChatClient authenticatedClient, string model) =>
+    ApiChat.FromClient(authenticatedClient, model);
+```
+
+Keep the returned handle for follow-ups. Each call to `FromClient` starts an isolated history. This text adapter needs a `Stop` finish reason for streams. It excludes reasoning and usage content and rejects non-text calls. It accepts none, low, medium, high and extra-high reasoning efforts when supported.
+
+### History and billing
+
+- Reopening the same named API chat on the same session resumes its in-memory history. Each turn sends all completed text pairs plus the new prompt, so context and cost grow with the conversation. Limit input and reply size to 4,194,304 characters each. Provider token limits can be lower.
+- Use `temporary: true` to get a separate in-memory thread, even with the same name. `ClearAsync` clears that transcript. Dispose the session to release cached threads. Responses requests set `store: false`. Local history controls do not change provider logging or data retention.
+- `web.ApiChat(api, model, "voyage")` scopes history to the web session’s account and user. It uses the supplied API key exclusively. Website credentials, conversation IDs, prompts and model settings stay separate. This selection works across web execution modes and never starts a browser.
+- Finish reading a stream before the next turn. A cancelled or interrupted turn adds nothing to local history. Remote work may already have started. Check the provider before resending. See [streaming Responses](https://developers.openai.com/api/docs/guides/streaming-responses) and [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) for the wire formats.
 
 ## Send a platform request
 

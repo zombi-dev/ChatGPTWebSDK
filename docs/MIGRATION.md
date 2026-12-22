@@ -1,4 +1,12 @@
-# Migrating from 1.x to 2.0
+# Migrating to 2.1
+
+## From 2.0
+
+Update your SDK packages together to 2.1.0. Existing plan, Codex, proxy, website and platform calls keep their authentication paths. Keep `api.Chat(conversationId)` for saved server conversations. Choose `api.OpenChat(model, thread, userId)` for a new local text thread. The methods never exchange transcripts automatically.
+
+[API key chat](GUIDE.md#chat-with-an-api-key) defaults to OpenAI Responses. Custom roots default to Chat Completions and now accept an omitted trailing slash. Pass an explicit protocol when required. Use one session per provider account. API keys must contain printable ASCII without whitespace. The CLI's `--api` example still sends a single OpenAI request. Use `--api-chat` for interactive messages.
+
+## From 1.x to 2.0
 
 Upgrade the core SDK and your chosen integration together. Back up private session files first. Use a new directory for temporary test state and keep your existing account, user and thread keys when reconnecting to a saved chat.
 

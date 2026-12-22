@@ -26,7 +26,7 @@ Use a private development machine. Run the example only when live requests are a
 ```powershell
 ./build.ps1 -BuildRoot artifacts/build
 New-Item -Type Directory -Force artifacts/monitor
-dotnet run --project artifacts/dist/2.0.0/sdk/QuickStart -- --smoke-test --report artifacts/monitor/smoke.json
+dotnet run --project artifacts/dist/2.1.0/sdk/QuickStart -- --smoke-test --report artifacts/monitor/smoke.json
 node tools/monitor/check.mjs
 ```
 
