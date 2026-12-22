@@ -148,6 +148,10 @@ internal sealed class PlanAuthorization
     // callback, tokens, or prompts. Only this process can choose the redirect destination.
     internal async Task PairAsync(HttpListener listener, string name, Action<string> showCode, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        // Freeze the OAuth request from trusted local state before accepting a pairing request.
+        // Request metadata can only reject input. The single-use code gates delivery of this URL.
+        var destination = Authorize(name).AbsoluteUri;
         var key = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(16));
         showCode(FormattableString.Invariant($"{Callback.Port}-{key}"));
         var expected = Encoding.ASCII.GetBytes("pair=" + key);
@@ -170,8 +174,9 @@ internal sealed class PlanAuthorization
             { response.StatusCode = 400; continue; }
             if (!CryptographicOperations.FixedTimeEquals(bytes, expected))
             { response.StatusCode = 403; continue; }
+            ct.ThrowIfCancellationRequested();
             response.StatusCode = 303;
-            response.RedirectLocation = Authorize(name).AbsoluteUri;
+            response.RedirectLocation = destination;
             return;
         }
     }
