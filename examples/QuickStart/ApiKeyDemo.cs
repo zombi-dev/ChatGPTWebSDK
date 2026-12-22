@@ -19,16 +19,20 @@ internal static class ApiKeyDemo
         };
         using var api = new ApiSession(Required(prefix + "_API_KEY"), baseUri: root);
         var chat = api.OpenChat(Required(prefix + "_MODEL"), protocol: provider == "custom-responses" ? ApiChatProtocol.Responses : null);
-        Console.WriteLine($"API chat via {root.Host} ({chat.Protocol}). Provider charges may apply. Type /clear or /exit.");
+        var color = !Console.IsOutputRedirected && Environment.GetEnvironmentVariable("NO_COLOR") is null;
+        string Paint(string style, string text) => color ? $"\u001b[{style}m{text}\u001b[0m" : text;
+        Console.WriteLine($"{Paint("1;36", "API chat")}   {Paint("90", "/")}   {root.Host}   {Paint("90", "/")}   {Paint("1", chat.Protocol.ToString()!)}");
+        Console.WriteLine(Paint("90", "Provider charges may apply.   /clear   /exit"));
         while (!ct.IsCancellationRequested)
         {
-            Console.Write("You> ");
+            Console.Write("\n" + Paint("1;35", "You") + "   ");
             var prompt = await Console.In.ReadLineAsync(ct);
             if (prompt is null or "/exit") break;
             if (string.IsNullOrWhiteSpace(prompt)) continue;
             if (prompt == "/clear") { await chat.ClearAsync(ct); continue; }
-            Console.Write("AI> ");
-            await foreach (var part in chat.StreamAsync(prompt, ct: ct)) Console.Write(part);
+            Console.Write(Paint("1;36", "AI") + "    ");
+            await foreach (var part in chat.StreamAsync(prompt, ct: ct))
+                Console.Write(new string(part.Where(c => !char.IsControl(c) || c is '\n' or '\t').ToArray()));
             Console.WriteLine();
         }
     }
