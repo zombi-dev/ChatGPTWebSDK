@@ -109,8 +109,15 @@ internal sealed class LocalWebDriver : IAsyncDisposable
             var value = frame?["value"];
             if (frame == null || !frame.ContainsKey("value")) throw JsonFields.Invalid();
             if (response.IsSuccessStatusCode) return value;
-            if (value.Text("error") is "invalid session id" or "no such window") throw Closed();
-            throw new SdkException("The browser command failed. Check the visible page for an unexpected dialog, navigation or a changed control.", "browser_command_failed");
+            // Driver messages can contain a dialog's contents and URLs. Only use known error classes.
+            throw value.Text("error") switch
+            {
+                "invalid session id" or "no such window" => Closed(),
+                "unexpected alert open" => new SdkException("A browser dialog is blocking interaction. Review it in the visible window.", "browser_dialog_open"),
+                "javascript error" => new SdkException("The page could not be inspected. Check the configured selectors and visible page.", "browser_script_failed"),
+                "script timeout" or "timeout" => new SdkException("The browser command timed out. Check the page before continuing.", "browser_command_timeout"),
+                _ => new SdkException("The browser command failed. Check the visible page for an unexpected dialog, navigation or a changed control.", "browser_command_failed")
+            };
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested)
         { throw Closed(); }

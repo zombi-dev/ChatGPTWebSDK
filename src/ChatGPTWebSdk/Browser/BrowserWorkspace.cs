@@ -89,6 +89,12 @@ internal sealed partial class BrowserWorkspace(Uri origin, BrowserOptions option
                 await Task.Delay(650, ct).ConfigureAwait(false);
                 continue;
             }
+            catch (SdkException e) when (e.Code.StartsWith("browser_", StringComparison.Ordinal))
+            {
+                // A failing status read does not establish a challenge or a successful sign-in.
+                throw new BrowserInteractionException(_stage ?? BrowserStage.Opening,
+                    "Could not confirm sign-in before submission. " + e.Message, e.Code);
+            }
             var stage = Enum.Parse<BrowserStage>(raw.GetValue<string>());
             if (stage == BrowserStage.VerificationRequired) _sawVerification = true;
             if (stage == BrowserStage.SignInRequired) _confirmed = false;

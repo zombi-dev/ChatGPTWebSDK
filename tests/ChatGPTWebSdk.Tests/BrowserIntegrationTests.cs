@@ -175,6 +175,37 @@ public sealed class BrowserIntegrationTests
     }
 
     [BrowserFact]
+    public async Task LoginInspectionFailurePreservesStageWithoutDriverDetails()
+    {
+        const string signIn = """
+            <button data-testid="login-button">Sign in</button>
+            <script>
+              const query = document.querySelectorAll.bind(document);
+              let inspected = false;
+              document.querySelectorAll = selector => {
+                if (selector.includes('login-button')) {
+                  if (inspected) throw new Error('private-page-data');
+                  inspected = true;
+                }
+                return query(selector);
+              };
+            </script>
+            """;
+        await using var server = await StartSiteAsync(signIn);
+        using var native = new HttpClient(new NoNativeRequests());
+        var stages = new List<BrowserStage>();
+        await using var session = Create(server, native, stages.Add);
+        var chat = session.Chat();
+        var error = await Assert.ThrowsAsync<BrowserInteractionException>(() => chat.SendAsync("never sent"));
+        Assert.Equal(BrowserStage.SignInRequired, error.Stage);
+        Assert.Equal("browser_script_failed", error.Code);
+        Assert.DoesNotContain("private-page-data", error.ToString());
+        Assert.DoesNotContain(BrowserStage.Submitting, stages);
+        Assert.DoesNotContain(BrowserStage.VerificationRequired, stages);
+        Assert.False((await chat.GetStateAsync()).RequiresReconciliation);
+    }
+
+    [BrowserFact]
     public async Task UserCanCancelInteractiveVerificationWithoutPendingTurn()
     {
         await using var server = await StartSiteAsync("<title>Just a moment</title><div id=challenge-stage>Verification</div>");
