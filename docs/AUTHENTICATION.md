@@ -3,7 +3,7 @@
 | Backend | How to sign in |
 | --- | --- |
 | ChatGPT plan | Use `ChatGptPlan.SignInAsync` in your system browser or `SignInWithExtensionAsync` in your chosen browser profile. Both require explicit approval for [plan usage](https://chatgpt.com/settings/usage). |
-| OpenAI platform | Give `ApiSession` a platform API key or credential callback. A ChatGPT web session cannot substitute for an API key. |
+| API key | Give `ApiSession` a key or credential callback. OpenAI is the default. For [other providers](GUIDE.md#choose-a-provider), use a separate session with a trusted root and the corresponding provider key. |
 | Codex threads and goals | Sign in with the installed Codex CLI before starting `CodexClient`. The app-server manages that login. |
 | Codex OAuth HTTP | Use an explicit session provider following the [OAuth guide](OAUTH.md). |
 | ChatGPT and Dots | Use your own authorized session through `WebSession.Connect` or `IWebCredentialProvider`. An additional verification or per-message authorization requirement can still apply. |
