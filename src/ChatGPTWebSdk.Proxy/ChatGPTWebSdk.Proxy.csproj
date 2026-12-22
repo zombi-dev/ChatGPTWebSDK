@@ -8,6 +8,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- A custom BaseOutputPath can leave older Web SDK output visible to the JSON content glob. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
 
 </Project>

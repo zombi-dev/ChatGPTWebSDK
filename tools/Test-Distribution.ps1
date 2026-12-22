@@ -23,6 +23,9 @@ foreach ($line in $sums) {
         if (!$paths.Count -or ($paths -match '(?i)(Playwright|ChatGPTWebSdk\.Browser|\.har$|\.sessions/|\.local/|sdk-plan-registration\.json|authentication\.txt|\.env$|(^|/)\.\./)')) {
             throw "Invalid archive content in $name."
         }
+        if ($name -eq "ChatGPTWebSdk-Proxy-$Version.zip" -and ($paths -match '(?i)(^|[\\/])(bin|obj|artifacts)[\\/]')) {
+            throw 'The proxy archive includes stale build output.'
+        }
         if ($name -like "chatgpt-web-sdk-auth-*") {
             foreach ($required in @('manifest.json','popup.html','popup.js','popup.css','pair.js','background.js','auth.js')) {
                 if ($paths -cnotcontains $required -or !$archive.GetEntry($required).Length) {
