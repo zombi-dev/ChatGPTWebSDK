@@ -72,7 +72,7 @@ for (const browser of ["chromium", "firefox"]) {
   const manifest = JSON.parse(await readFile(path.join(source, "manifest." + browser + ".json"), "utf8"));
   if (manifest.version !== version) throw new Error("Bump both extension manifest versions to match VERSION.");
   const files = [["manifest.json", Buffer.from(JSON.stringify(manifest, null, 2) + "\n")]];
-  for (const name of ["auth.js", "background.js"]) files.push([name, await readFile(path.join(source, name))]);
+  for (const name of ["auth.js", "background.js", "pair.js", "popup.html", "popup.css", "popup.js"]) files.push([name, await readFile(path.join(source, name))]);
   for (const size of [16, 32, 48, 128]) files.push(["icons/" + size + ".png", icon(size)]);
   files.push(["LICENSE", await readFile(path.join(root, "LICENSE"))]);
   const unpacked = path.join(output, browser);

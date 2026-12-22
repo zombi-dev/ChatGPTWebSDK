@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ChatGPT Web SDK</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="pair.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header><img src="icons/32.png" width="22" height="22" alt="">ChatGPT Web SDK</header>
+  <h1>Connect a local app</h1>
+  <p>Enter the one-time code from a trusted app on this computer. Review the app name and permissions on OpenAI’s sign-in page.</p>
+  <form id="pair" method="post" target="_blank" rel="noopener noreferrer" autocomplete="off">
+    <label for="code">Pairing code</label>
+    <input id="code" required spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="32" type="password" aria-describedby="status">
+    <input id="secret" type="hidden" name="pair">
+    <button type="submit">Continue with ChatGPT</button>
+  </form>
+  <p>Eligible requests use your ChatGPT plan. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a></p>
+  <details>
+    <summary>Advanced · Web session export</summary>
+    <p>For authorized web reads only. This copies sensitive credentials from the active ChatGPT tab to your clipboard. Keep them private.</p>
+    <button id="export" type="button">Copy web credentials</button>
+  </details>
+  <p id="status" role="status" aria-live="polite"></p>
+</body>
+</html>

@@ -1,0 +1,15 @@
+html { color-scheme: light dark; }
+body { margin: 0; padding: 18px; width: 308px; font: 14px/1.45 system-ui, sans-serif; }
+header, label, button { font-weight: 600; }
+header { display: flex; align-items: center; gap: 8px; }
+h1 { margin: 18px 0 4px; font-size: 19px; letter-spacing: -.02em; }
+p { margin: 6px 0 14px; font-size: 13px; }
+input, button { width: 100%; box-sizing: border-box; border-radius: 8px; padding: 10px; font-size: 14px; }
+input { margin: 5px 0 10px; border: 1px solid #888; background: transparent; color: inherit; }
+button, summary { cursor: pointer; }
+button { border: 1px solid transparent; background: #11634d; color: white; }
+button:disabled { opacity: .65; cursor: wait; }
+details { border-top: 1px solid #8887; padding-top: 12px; font-size: 13px; }
+details button { border-color: #888; background: transparent; color: inherit; }
+#status { margin: 10px 0 0; font-weight: 600; }
+#status:empty { display: none; }
