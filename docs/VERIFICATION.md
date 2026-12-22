@@ -2,7 +2,7 @@
 
 ## 2.1.0 API-key chat
 
-The Linux x64 recheck passed 2,218 automated cases with no skips. That includes 1,988 core and drop-in tests, 33 Native integration tests, 169 automation tests and 28 extension tests. The hosted results and ChatGPT account checks below apply to 2.0.0.
+The Linux x64 release check covers 2,220 automated cases. That includes 1,990 core and drop-in tests, 33 Native integration tests, 169 automation tests and 28 extension tests. Live ChatGPT account results below apply to 2.0.0.
 
 | Check | Result |
 | --- | --- |
@@ -10,11 +10,19 @@ The Linux x64 recheck passed 2,218 automated cases with no skips. That includes 
 | Protocol compatibility | The first Responses follow-up returned 400 because the server required an explicit `type` on assistant input. Sending `type: "message"` on all Responses history entries fixed it. Tests also cover plain Chat Completions messages, errors, missing completion markers, cancellation, redirects and provider key rotation. |
 | Provider coverage | OpenAI, Gemini, OpenRouter and Claude compatibility roots were checked against documented formats and local fixtures. No billable cloud account was used. `IChatClient` was exercised with a local implementation. Server capabilities vary. |
 | Package safety | Switching the local build root exposed 25 stale JSON files in a proxy build. Repeating the publish after the exclusions left zero nested build files. The distribution check now rejects them. |
-| Pairing | Three existing GitHub CodeQL findings on the extension request conditions remain open for review. The listener binds to loopback, compares a one-time code and chooses the redirect itself. Tests rejected the wrong method, path, media type, length and value, accepted a correct code once and rejected replay. Local tests do not resolve hosted alerts. |
+| Pairing | The [pairing review](#extension-pairing-review) covers the three CodeQL paths and the redirect boundary. |
 
 The [API chat recording](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/images/key-chat.gif) shows the real `--api-chat custom` example with three sample prompts. Only the terminal window was recorded. The server ran separately with a temporary key. Neither the model nor the server is bundled.
 
 To repeat the text check, run an authenticated server that supports both routes. Set `AI_BASE_URL` to its versioned API root, `AI_MODEL` to an advertised model and `AI_API_KEY` privately. Run `dotnet run --project examples/Native -- --api-chat custom` and then `--api-chat custom-responses`. Ask for the capitals of France and Italy, then ask “And Spain?” Verify a complete answer on each turn. Repeat with `/clear` to start again. A small model can give an incorrect answer even when transport and history are correct.
+
+### Extension pairing review
+
+We traced the three [CodeQL warnings](https://codeql.github.com/codeql-query-help/csharp/cs-user-controlled-bypass/) in the previous build to the call that constructed the consent URL. Alert 2 tracked the form media type, alert 3 the HTTP method and alert 4 the request path. Each check rejected unsuitable requests. None supplied the destination, selected the account or allowed a request to skip the single-use code check.
+
+[PlanAuthorization](../src/ChatGPTWebSdk/Plan/PlanAuthorization.cs) now constructs the destination from local registration and application state before showing a pairing code. The loopback listener releases that URL once, after checking the exact request and comparing the entire form body with the expected random value in fixed time. The separate OAuth callback still validates state. Token exchange uses PKCE, followed by identity, account and scope checks before plan use.
+
+[Loopback tests](../tests/ChatGPTWebSdk.Tests/PlanLoginTests.cs) cover malformed requests, an incorrect form field with the right value, forwarded headers, simultaneous submissions of one code, sequential replay and the required callback. A single submission received the expected redirect in the concurrent test. These checks use synthetic credentials.
 
 ## 2.0.0 baseline
 

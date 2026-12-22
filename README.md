@@ -64,7 +64,7 @@ foreach (var prompt in prompts)
 
 ## Install
 
-Download from [GitHub Releases](https://github.com/zombi-dev/ChatGPTWebSDK/releases/latest) or [build from source](#build-and-verify). These packages target **v2.1.0**. Use the source build until the release appears. [Upgrading from 2.0?](docs/MIGRATION.md#from-20)
+Download [v2.1.0 from GitHub Releases](https://github.com/zombi-dev/ChatGPTWebSDK/releases/tag/v2.1.0) or [build from source](#build-and-verify). [Upgrading from 2.0?](docs/MIGRATION.md#from-20)
 
 **Signing in with ChatGPT?** Your default browser is enough. To pick an existing browser profile, download [Chromium ZIP][chromium] or [Firefox XPI][xpi] · [ZIP][firefox]. **Using a key?** Skip the extension.
 
@@ -289,7 +289,7 @@ Hybrid and BrowserOnly need local Chrome or Chromium and a matching ChromeDriver
 
 ## Verified support
 
-**2,218 checks passed on Linux for 2.1.0.** We also ran a real, key-protected model locally over Chat Completions and Responses. Both returned a reply, streamed the next and answered a follow-up. Cloud provider accounts were not exercised. [Results and open checks](docs/VERIFICATION.md#210-api-key-chat)
+**2,220 checks passed on Linux for 2.1.0.** A key-protected local model answered, streamed and remembered a follow-up over both Chat Completions and Responses. We checked OpenAI, Gemini, OpenRouter and Claude compatibility against documentation and local fixtures. We made no live requests to those providers. [Results and open checks](docs/VERIFICATION.md#210-api-key-chat)
 
 <details>
 <summary><strong>See 2.0.0 live account results and platform limits</strong></summary>

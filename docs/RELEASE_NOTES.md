@@ -12,7 +12,8 @@ Bring a provider key to a C# chat. Open a thread, stream a reply and ask a follo
 
 - Explicit message types fix a Responses follow-up failure reproduced with llama.cpp. Interrupted streams and cancelled turns leave the previous history intact.
 - The proxy package now excludes stale output from older build directories. New checks exercise the three NuGet consumers and reject nested build output.
-- Linux checks included real local generation, a rejected API key, streaming, follow-ups and loopback pairing. Hosted provider accounts were outside this test. Automated website generation still depends on service verification. [Verification details](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.1.0/docs/VERIFICATION.md).
+- Extension pairing now builds the consent URL before handling requests. Concurrent submissions of the same code can receive only one redirect. The OAuth callback and account checks remain mandatory.
+- A key-protected local llama.cpp server handled real generation, streaming and follow-ups over both protocols. OpenAI, Gemini, OpenRouter and Claude compatibility were checked with documentation and fixtures only. Automated website generation still depends on service verification. [Verification details](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.1.0/docs/VERIFICATION.md).
 
 ## Upgrade
 

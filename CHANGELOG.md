@@ -13,6 +13,10 @@
 - Supply the message type on Responses follow-ups for servers that require it. Preserve nested provider paths with or without a trailing slash. Never save a partial reply after cancellation or an interrupted stream.
 - Exclude old proxy output when switching build directories. Reject release archives that contain nested build output.
 
+### Security
+
+- Build the consent URL from local registration state before receiving extension requests. Check that only one concurrent submission of a valid code receives the redirect and that the callback remains mandatory.
+
 ### Verification
 
 - Added provider, package and loopback sign-in tests. Checked live local inference over both protocols using a key-protected llama.cpp server. [Scope and results](docs/VERIFICATION.md#210-api-key-chat).
