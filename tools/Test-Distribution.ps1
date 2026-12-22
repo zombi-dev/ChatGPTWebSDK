@@ -78,12 +78,20 @@ foreach ($package in @('ChatGPTWebSdk','ChatGPTWebSdk.Native','ChatGPTWebSdk.Ope
 </Project>
 "@ | Set-Content -LiteralPath "$path/Consumer.csproj"
     $client = switch ($package) {
-        'ChatGPTWebSdk.Native' { '_ = ChatGPTWebSdk.Native.ChatGPTOfficial.CreateClient("synthetic").GetChatClient("fixture");' }
-        'ChatGPTWebSdk.OpenAI' { '_ = OpenAI.ChatGPTOfficial.CreateClient("synthetic").GetChatClient("fixture");' }
-        default { 'using var api = new ChatGPTWebSdk.OpenAI.ApiSession("synthetic");' }
+        'ChatGPTWebSdk.Native' { '_ = ChatGPTWebSdk.Native.ChatGPTOfficial.CreateCompatibleClient("synthetic", ApiEndpoints.Gemini).GetChatClient("fixture");' }
+        'ChatGPTWebSdk.OpenAI' { '_ = OpenAI.ChatGPTOfficial.CreateCompatibleClient("synthetic", ApiEndpoints.OpenRouter).GetChatClient("fixture");' }
+        default { '' }
     }
     @"
+using ChatGPTWebSdk.OpenAI;
 $client
+using var api = new ApiSession("synthetic");
+using var custom = new ApiSession("synthetic", baseUri: new Uri("https://example.invalid/nested/v1"));
+if (api.OpenChat("m").Protocol != ApiChatProtocol.Responses ||
+    custom.OpenChat("m", userId: "demo").Protocol != ApiChatProtocol.ChatCompletions)
+    throw new Exception("Unexpected API protocol.");
+Func<Microsoft.Extensions.AI.IChatClient, ApiChat> provider = client => ApiChat.FromClient(client, "model");
+Func<ApiChat, IAsyncEnumerable<string>> tokens = chat => chat.StreamAsync("hello");
 // Compile the complete public pairing and streaming surface without user credentials or network requests.
 Func<Action<string>, CancellationToken, Task<ChatGPTWebSdk.Plan.ChatGptPlan>> pair =
     (show, ct) => ChatGPTWebSdk.Plan.ChatGptPlan.SignInWithExtensionAsync("Example", "registration", show, ct);
@@ -98,6 +106,8 @@ if (interactive.Mode != ChatGPTWebSdk.Web.WebExecutionMode.BrowserOnly)
     throw new Exception("Unexpected interactive mode.");
 Func<ChatGPTWebSdk.Plan.ChatGptPlan, ChatGPTWebSdk.Plan.PlanConversation> bound =
     plan => interactive.PlanChat(plan, "test");
+var keyed = interactive.ApiChat(custom, "m", "demo", temporary: true);
+await keyed.ClearAsync();
 var code = ChatGPTWebSdk.Conversations.ChatCode.Parse("https://chatgpt.com/share/example");
 if (code.Kind != ChatGPTWebSdk.Conversations.ChatKind.Share) throw new Exception("Unexpected code.");
 "@ | Set-Content -LiteralPath "$path/Program.cs"
