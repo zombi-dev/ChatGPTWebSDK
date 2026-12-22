@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Web SDK Auth",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Connect a local SDK through OpenAI sign-in or explicitly export a ChatGPT web session.",
   "permissions": ["activeTab", "scripting", "cookies", "clipboardWrite"],
   "host_permissions": ["https://chatgpt.com/*"],

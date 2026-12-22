@@ -1,7 +1,7 @@
 {
   "name": "chatgpt-web-sdk-auth",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Local ChatGPT plan sign-in and optional web session export",
   "scripts": { "test": "node --test tests/*.test.cjs", "build": "node build.mjs" },
   "engines": { "node": ">=22" }

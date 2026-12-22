@@ -9,7 +9,7 @@ public sealed class WebCredentials
     public string? CookieHeader { get; init; }
     public IReadOnlyList<WebCookie> Cookies { get; init; } = [];
     public DateTimeOffset? ExpiresAt { get; init; }
-    public string UserAgent { get; init; } = "ChatGPTWebSdk/2.0";
+    public string UserAgent { get; init; } = "ChatGPTWebSdk/2.1";
     public Dictionary<string, string> Headers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public WebSentinelSession? SentinelSession { get; init; }
     public override string ToString() => "[WebCredentials redacted]";

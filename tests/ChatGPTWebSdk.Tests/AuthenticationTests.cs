@@ -21,7 +21,7 @@ public sealed class AuthenticationTests
     public void Imports_the_extensions_actual_synthetic_export_with_browser_cookie_flags()
     {
         var value = WebAuthentication.Import(" \r\n" + Fixture + "\n");
-        Assert.Equal("ChatGPTWebSdk/2.0", value.UserAgent);
+        Assert.Equal("ChatGPTWebSdk/2.1", value.UserAgent);
         Assert.Equal(DateTimeOffset.Parse("2050-01-01T00:00:00Z"), value.ExpiresAt);
         var cookie = Assert.Single(value.Cookies);
         Assert.True(cookie.HttpOnly); Assert.True(cookie.Secure); Assert.False(cookie.HostOnly);
@@ -109,7 +109,7 @@ public sealed class AuthenticationTests
         body["headers"]!["sec-ch-ua-mobile"] = "?0";
         body["headers"]!["sec-ch-ua-platform"] = "old";
         var credentials = WebAuthentication.Import(Encode(body));
-        Assert.Equal("ChatGPTWebSdk/2.0", credentials.UserAgent);
+        Assert.Equal("ChatGPTWebSdk/2.1", credentials.UserAgent);
         Assert.DoesNotContain(credentials.Headers, h => h.Key.StartsWith("sec-ch-", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("en-GB", credentials.Headers["oai-language"]);
     }

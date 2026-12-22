@@ -41,7 +41,7 @@ public sealed class ProxyConfiguration
                 {
                     AccessToken = Environment.GetEnvironmentVariable("CHATGPT_WEB_ACCESS_TOKEN"),
                     CookieHeader = Environment.GetEnvironmentVariable("CHATGPT_WEB_COOKIE"),
-                    UserAgent = Environment.GetEnvironmentVariable("CHATGPT_WEB_USER_AGENT") ?? "ChatGPTWebSdk/2.0"
+                    UserAgent = Environment.GetEnvironmentVariable("CHATGPT_WEB_USER_AGENT") ?? "ChatGPTWebSdk/2.1"
                 } }],
                 Clients = [new() { ApiKey = key, AccountId = "default", UserId = Environment.GetEnvironmentVariable("CHATGPT_WEB_PROXY_USER") ?? "default" }],
                 SessionDirectory = Environment.GetEnvironmentVariable("CHATGPT_WEB_SESSION_DIRECTORY") ?? ".sessions"

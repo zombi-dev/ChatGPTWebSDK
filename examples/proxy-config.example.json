@@ -26,7 +26,7 @@
       "credentials": {
         "accessToken": "SET_LOCALLY",
         "cookieHeader": "SET_LOCALLY",
-        "userAgent": "ChatGPTWebSdk/2.0",
+        "userAgent": "ChatGPTWebSdk/2.1",
         "headers": {}
       }
     }
