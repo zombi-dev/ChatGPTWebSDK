@@ -64,7 +64,7 @@ public sealed class OpenAiClient
     {
         _http = http;
         _credential = credential;
-        _baseUri = baseUri ?? new("https://api.openai.com/v1/");
+        _baseUri = baseUri == null ? ApiEndpoints.OpenAI : ApiEndpoints.Normalize(baseUri);
         Operations = new(this);
         Responses = new(this);
         Chat = new(this);
@@ -94,7 +94,8 @@ public sealed class OpenAiClient
         var query = string.Join("&", request.Query.Where(q => q.Value is not null).Select(q => Uri.EscapeDataString(q.Key) + "=" + Uri.EscapeDataString(q.Value!)));
         if (query.Length > 0) path += (path.Contains('?') ? "&" : "?") + query;
         var token = await _credential(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(token) || token.Any(char.IsControl)) throw new SdkException("An API key is required for the official API transport.", "authentication_required");
+        if (string.IsNullOrWhiteSpace(token) || token.Any(c => c < '!' || c > '~'))
+            throw new SdkException("Supply a valid API key for the selected provider.", "authentication_required");
         var message = new HttpRequestMessage(new HttpMethod(op.Method), HttpProtocol.RelativeUri(_baseUri, path));
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if ((op.Path.StartsWith("/assistants", StringComparison.Ordinal) || op.Path.StartsWith("/threads", StringComparison.Ordinal)) &&
@@ -130,7 +131,7 @@ public sealed class OpenAiClient
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var result = await SendAsync(operationId, request, ct).ConfigureAwait(false);
-        if (result.ContentHeaders.ContentType?.MediaType != "text/event-stream") throw new SdkException("Expected an SSE stream.", "unexpected_content_type");
+        if (!string.Equals(result.ContentHeaders.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase)) throw new SdkException("Expected an SSE stream.", "unexpected_content_type");
         await using var stream = await result.ReadStreamAsync(ct).ConfigureAwait(false);
         await foreach (var item in ServerSentEvents.ReadAsync(stream, cancellationToken: ct).ConfigureAwait(false)) yield return item;
     }

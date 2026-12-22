@@ -19,6 +19,18 @@ public static class ChatGPTOfficial
         return CreateClient(new ApiKeyCredential(apiKey), options);
     }
 
+    /// <summary>Use an OpenAI-compatible API root with its own key. Supply fresh options for this provider only.</summary>
+    public static OpenAIClient CreateCompatibleClient(string apiKey, Uri endpoint, OpenAIClientOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        var root = ChatGPTWebSdk.OpenAI.ApiEndpoints.Normalize(endpoint);
+        options ??= new();
+        if (options.Endpoint != null && ChatGPTWebSdk.OpenAI.ApiEndpoints.Normalize(options.Endpoint) != root)
+            throw new ArgumentException("Conflicting API endpoints. Use fresh options for this provider.", nameof(options));
+        options.Endpoint = root;
+        return CreateClient(apiKey, options);
+    }
+
     public static OpenAIClient CreateClient(ApiKeyCredential credential, OpenAIClientOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(credential);
