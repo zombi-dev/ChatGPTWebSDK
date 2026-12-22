@@ -79,7 +79,7 @@ public sealed record ApiTurn(string Model, string Text)
 }
 
 /// <summary>Browser-free platform client with optional server-side conversations and native remote MCP.</summary>
-public sealed class ApiSession : IDisposable
+public sealed partial class ApiSession : IDisposable
 {
     private readonly HttpClient? _owned;
     private readonly Func<CancellationToken, ValueTask<string>> _credential;
@@ -95,8 +95,7 @@ public sealed class ApiSession : IDisposable
         IReadOnlyList<RemoteMcp>? tools = null, Uri? baseUri = null)
     {
         _credential = credential ?? throw new ArgumentNullException(nameof(credential));
-        _baseUri = baseUri ?? new("https://api.openai.com/v1/");
-        _ = HttpProtocol.RelativeUri(_baseUri, "responses");
+        _baseUri = baseUri == null ? ApiEndpoints.OpenAI : ApiEndpoints.Normalize(baseUri);
         _tools = Snapshot(tools ?? []);
         if (http is null) _owned = http = WebHttpClient.Create();
         Client = new(http, credential, _baseUri);
@@ -111,7 +110,12 @@ public sealed class ApiSession : IDisposable
         return copy;
     }
     internal void Check() => ObjectDisposedException.ThrowIf(_closed != 0, this);
-    public void Dispose() { if (Interlocked.Exchange(ref _closed, 1) == 0) _owned?.Dispose(); }
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+        _chats.Clear();
+        _owned?.Dispose();
+    }
 
     public async Task<IReadOnlyList<ModelInfo>> GetModelsAsync(CancellationToken ct = default)
     {
