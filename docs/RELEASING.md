@@ -8,6 +8,8 @@
 
 ## Local rehearsal
 
+Start with a clean checkout. Previously generated JSON files under the proxy project's `bin` or `artifacts` folders can enter a later local publish when switching build roots. Check for nested build folders in the archive. The published 2.0.0 proxy was built on a clean hosted runner and contains no such folders.
+
 ```powershell
 ./build.ps1 -BuildRoot artifacts/build
 ./tools/Publish-Release.ps1 -ValidateOnly
@@ -23,3 +25,4 @@ The release folder contains the three NuGet packages, managed DLL ZIP, .NET 10 p
 - The release title is `vX.Y.Z`. The publisher includes a short categorized summary, a note about any unpublished version checkpoints and a collapsed list of linked commits. Existing tags are never moved to a different commit.
 - After editing `tools/ci/release.cjs` or `tools/ci/monitor-issue.cjs`, run `node tools/ci/sync-workflows.mjs` and rerun tests. These scripts are embedded in the privileged workflows and a test checks that the copies agree.
 - Verify the run, tag, checksums and downloadable files on GitHub. Local verification and hosted publication are separate steps.
+- For a follow-up that only records results for a published version, include the version and `[skip release]` in the tip commit message. For example, use `docs(release): record 2.0.0 platform results [skip release]`. Tests and packaging still run. Only the publishing job skips that commit, so the original tag and binaries stay in place.
