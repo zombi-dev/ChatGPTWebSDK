@@ -1,4 +1,22 @@
-# Verification for 2.0.0
+# Verification
+
+## 2.1.0 API-key chat
+
+The Linux x64 recheck passed 2,218 automated cases with no skips. That includes 1,988 core and drop-in tests, 33 Native integration tests, 169 automation tests and 28 extension tests. The hosted results and ChatGPT account checks below apply to 2.0.0.
+
+| Check | Result |
+| --- | --- |
+| Real inference | An isolated, CPU-only [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13604) server required an ephemeral key and ran [SmolLM2 135M Instruct Q4_K_M](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF) on loopback. Both Chat Completions and Responses returned a normal answer, seven streamed text fragments and a contextual third answer. An incorrect key returned HTTP 401. No public inference service was contacted. |
+| Protocol compatibility | The first Responses follow-up returned 400 because the server required an explicit `type` on assistant input. Sending `type: "message"` on all Responses history entries fixed it. Tests also cover plain Chat Completions messages, errors, missing completion markers, cancellation, redirects and provider key rotation. |
+| Provider coverage | OpenAI, Gemini, OpenRouter and Claude compatibility roots were checked against documented formats and local fixtures. No billable cloud account was used. `IChatClient` was exercised with a local implementation. Server capabilities vary. |
+| Package safety | Switching the local build root exposed 25 stale JSON files in a proxy build. Repeating the publish after the exclusions left zero nested build files. The distribution check now rejects them. |
+| Pairing | Three existing GitHub CodeQL findings on the extension request conditions remain open for review. The listener binds to loopback, compares a one-time code and chooses the redirect itself. Tests rejected the wrong method, path, media type, length and value, accepted a correct code once and rejected replay. Local tests do not resolve hosted alerts. |
+
+The [API chat recording](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/images/key-chat.gif) shows the real `--api-chat custom` example with three sample prompts. Only the terminal window was recorded. The server ran separately with a temporary key. Neither the model nor the server is bundled.
+
+To repeat the text check, run an authenticated server that supports both routes. Set `AI_BASE_URL` to its versioned API root, `AI_MODEL` to an advertised model and `AI_API_KEY` privately. Run `dotnet run --project examples/Native -- --api-chat custom` and then `--api-chat custom-responses`. Ask for the capitals of France and Italy, then ask “And Spain?” Verify a complete answer on each turn. Repeat with `/clear` to start again. A small model can give an incorrect answer even when transport and history are correct.
+
+## 2.0.0 baseline
 
 Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean checkout with .NET 8 and 10, Node.js and PowerShell installed. The main test command is `./test.ps1`. The build runs the offline native example, builds release packages, checks archive paths and checksums, compiles the extracted QuickStart and tests all three package choices in fresh consumers. The core and both integrations target .NET 8. The proxy and development tools target .NET 10.
 

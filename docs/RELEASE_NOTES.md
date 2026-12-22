@@ -1,37 +1,19 @@
-> **Version note** — The planned 1.8.0 and 1.9.0 updates were never publicly released. Their work is included in 2.0.0.
+# v2.1.0
 
-# v2.0.0
+Bring a provider key to a C# chat. Open a thread, stream a reply and ask a follow-up without managing a list of messages. OpenAI is the default. You can also use a compatible service, a local model server or a provider's own .NET client. [Try the example](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.1.0/docs/GUIDE.md#chat-with-an-api-key).
 
-Build ChatGPT, Dot, Codex and OpenAI clients in C# without shipping a browser. Choose an explicit backend and keep each user’s conversation state separate. Start with the [migration guide](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/MIGRATION.md) and [examples](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/GUIDE.md).
+## API keys and providers
 
-## Sign in with ChatGPT
+- `ApiSession.OpenChat` uses Responses for OpenAI and Chat Completions on custom roots. Choose either protocol explicitly. Presets cover Gemini, OpenRouter and Anthropic's Claude compatibility endpoint for evaluation.
+- `ApiChat.FromClient` accepts an authenticated Microsoft `IChatClient`. `ChatGPTOfficial.CreateCompatibleClient` works in the Native and drop-in packages. Use `--api-chat` in the bundled QuickStart to try the built-in routes.
+- Threads retain completed text in memory by user, model and thread. Each request includes the transcript. Clear it with `ClearAsync` or `/clear`. Calls never fall back from a ChatGPT plan or Codex session to API-key billing.
 
-Use a regular browser or the new Chromium and Firefox popup to connect an eligible plan. After consent, the SDK sends prompts and streams replies in C#. The user can stay in their usual browser profile. The extension passes a single-use code to the local app. The advanced web export is a separate action.
+## Reliability
 
-- `ChatGptPlan` reads the authorized model catalog, checks reasoning choices and streams through the public Responses API. `WebSession.PlanChat` keeps application accounts, users and threads separate.
-- Inline image and document input lasts one turn. Regular threads can keep text history in your chosen store. Temporary threads use separate in-memory history. Plan requests never create website sidebar entries or fall back to another billing route.
-- Live checks covered complete replies and follow-ups, an intervening temporary thread, PNG and PDF inputs, low reasoning effort and local stream cancellation. Try the [three-turn C# example](https://github.com/zombi-dev/ChatGPTWebSDK/tree/v2.0.0/examples/PlanThreads) to see how two threads with the same name keep separate histories. See [the verification record](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md).
+- Explicit message types fix a Responses follow-up failure reproduced with llama.cpp. Interrupted streams and cancelled turns leave the previous history intact.
+- The proxy package now excludes stale output from older build directories. New checks exercise the three NuGet consumers and reject nested build output.
+- Linux checks included real local generation, a rejected API key, streaming, follow-ups and loopback pairing. Hosted provider accounts were outside this test. Automated website generation still depends on service verification. [Verification details](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.1.0/docs/VERIFICATION.md).
 
-## Execution modes
+## Upgrade
 
-- `ApiOnly` is the default. `Hybrid` can move a turn to a visible browser when verification is required before submission. `BrowserOnly` uses a new WebDriver client with ordinary interactive sign-in and progress events. Both OpenAI integrations and the proxy use the same mode names.
-- [Browser setup](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/BROWSER.md) covers optional local prerequisites, temporary chats, visible model controls, attachment input and explicit read-back of user-submitted turns. The SDK preserves pending state if a submission may have happened.
-- Live tests confirmed Codex generation and a user-submitted ChatGPT reply read through Hybrid. The web service required verification during native generation and blocked the automated browser on temporary chat navigation. The ordinary-chat browser control also stopped before submission. Automated website generation remains unverified. Browser errors now preserve the last sign-in stage without exposing driver details.
-
-## Conversations and Dots
-
-- Open ChatGPT links and IDs, read shared snapshots and discover projects. Use the merged picker to select an available model, reasoning effort and service tier. Inspect recent messages without replacing the saved branch.
-- Recover a handed-off reply from matching remote history. The SDK checks the pending turn before accepting a final message and never resubmits an uncertain request.
-- Discover Dots, verify room membership, read messages and attachments, watch revisions and receive activity events. A missing optional activity header no longer prevents reading topics. Sends require separate per-message authorization.
-
-## Codex, OpenAI and tools
-
-- Start or resume Codex threads through the installed CLI, manage goals, inspect turns and interrupt work. Use native Codex MCP, application-selected tools or platform remote MCP with explicit approvals.
-- Stream OpenAI Responses over SSE or WebSocket, review function calls, submit results and resume eligible background responses. Choose either the official .NET integration or the replacement assembly.
-- Inspect actual plan and usage reports. Approximate periods are opt-in and unknown limits stay unknown.
-
-## Breaking changes and checks
-
-The old Playwright package, browser bundles and local challenge solving have been removed. Interactive modes use a locally installed matching browser and driver. A protected web operation may still require additional authorization. ChatGPT web and Dot endpoints are unofficial. [Verification](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md) distinguishes authorized reads, offline replay and features awaiting live testing.
-
-Download the core NuGet package and at most one integration, or use the DLL archive with QuickStart. The proxy, Chromium and Firefox packages are separate. Verify downloads using `SHA256SUMS.txt`. The Firefox XPI is unsigned.
+Install the core package and update any integration to 2.1.0. Existing server conversations keep their IDs and original methods. Verify downloads with `SHA256SUMS.txt`. [Migration guide](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.1.0/docs/MIGRATION.md) · [Previous release](https://github.com/zombi-dev/ChatGPTWebSDK/releases/tag/v2.0.0)

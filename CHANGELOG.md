@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- Use `ApiSession.OpenChat` for multi-turn, in-memory text chat with an API key. OpenAI Responses is the default. Gemini, OpenRouter, Claude compatibility and custom roots use Chat Completions by default. Both protocols support regular and streamed replies.
+- Keep chat history separate across users, threads, models, protocols and temporary chats. Choose `WebSession.ApiChat` to reuse the application's owner scope or `ApiChat.FromClient` for another provider's authenticated `IChatClient`.
+- Use `ChatGPTOfficial.CreateCompatibleClient` with either .NET integration. Try `--api-chat` from the Native example or the DLL bundle's QuickStart.
+
+### Fixed
+
+- Supply the message type on Responses follow-ups for servers that require it. Preserve nested provider paths with or without a trailing slash. Never save a partial reply after cancellation or an interrupted stream.
+- Exclude old proxy output when switching build directories. Reject release archives that contain nested build output.
+
+### Verification
+
+- Added provider, package and loopback sign-in tests. Checked live local inference over both protocols using a key-protected llama.cpp server. [Scope and results](docs/VERIFICATION.md#210-api-key-chat).
+
 ## 2.0.0
 
 The planned 1.8.0 and 1.9.0 updates were combined into this major release. Neither version was publicly released.
