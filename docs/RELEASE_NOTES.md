@@ -10,7 +10,7 @@ Use a regular browser or the new Chromium and Firefox popup to connect an eligib
 
 - `ChatGptPlan` reads the authorized model catalog, checks reasoning choices and streams through the public Responses API. `WebSession.PlanChat` keeps application accounts, users and threads separate.
 - Inline image and document input lasts one turn. Regular threads can keep text history in your chosen store. Temporary threads use separate in-memory history. Plan requests never create website sidebar entries or fall back to another billing route.
-- Live checks covered complete replies and follow-ups, an intervening temporary thread, PNG and PDF inputs, low reasoning effort and local stream cancellation. See [the verification record](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md).
+- Live checks covered complete replies and follow-ups, an intervening temporary thread, PNG and PDF inputs, low reasoning effort and local stream cancellation. Try the [three-turn C# example](https://github.com/zombi-dev/ChatGPTWebSDK/tree/v2.0.0/examples/PlanThreads) to see how two threads with the same name keep separate histories. See [the verification record](https://github.com/zombi-dev/ChatGPTWebSDK/blob/v2.0.0/docs/VERIFICATION.md).
 
 ## Execution modes
 

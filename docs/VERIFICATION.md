@@ -8,6 +8,8 @@ Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean 
 
 A fresh ApiOnly session with explicit plan access identified a synthetic PNG's color, read a random identifier from a one-page PDF in a temporary thread and recalled the color in the first thread. Both threads used the same local name. The response stream delivered one text update for the image and three for the PDF. No captured traffic or platform API key was used for those requests.
 
+**README demo.** Run `dotnet run --project examples/PlanThreads -- --live` from the source checkout to repeat the [three-turn example](https://github.com/zombi-dev/ChatGPTWebSDK/tree/v2.0.0/examples/PlanThreads). It uses your plan. In the recorded run the regular thread answered “Aurora”, the temporary thread answered “Vega” and the regular thread recalled “Aurora”. The animation replays the terminal output from after sign-in at the recorded pace, with a pause at the end. The popup screenshots show the packaged Chromium extension in a clean profile with empty fields.
+
 **Website generation is still unconfirmed.** These are distinct routes. The plan tests used [OpenAI's public Responses endpoint](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) with local context. They did not create website conversations. Neither a public share nor pasting a private URL is necessary for the plan route.
 
 | Website control | Ordinary conversation | Temporary conversation |
