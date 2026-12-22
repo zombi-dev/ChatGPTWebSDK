@@ -13,8 +13,21 @@ foreach ($line in $sums) {
     $archive = [IO.Compression.ZipFile]::OpenRead($file)
     try {
         $paths = @($archive.Entries | ForEach-Object { $_.FullName })
-        if (!$paths.Count -or ($paths -match '(?i)(Playwright|ChatGPTWebSdk\.Browser|\.har$|\.sessions/|\.local/|authentication\.txt|\.env$|(^|/)\.\./)')) {
+        if (!$paths.Count -or ($paths -match '(?i)(Playwright|ChatGPTWebSdk\.Browser|\.har$|\.sessions/|\.local/|sdk-plan-registration\.json|authentication\.txt|\.env$|(^|/)\.\./)')) {
             throw "Invalid archive content in $name."
+        }
+        if ($name -like "chatgpt-web-sdk-auth-*") {
+            foreach ($required in @('manifest.json','popup.html','popup.js','popup.css','pair.js','background.js','auth.js')) {
+                if ($paths -cnotcontains $required -or !$archive.GetEntry($required).Length) {
+                    throw "Missing extension file $required in $name."
+                }
+            }
+            $reader = [IO.StreamReader]::new($archive.GetEntry('manifest.json').Open())
+            try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json }
+            finally { $reader.Dispose() }
+            if ($manifest.version -ne $Version -or $manifest.action.default_popup -cne 'popup.html') {
+                throw "Unexpected extension popup or version in $name."
+            }
         }
         if ($name -eq "ChatGPTWebSdk.$Version.nupkg" -and $paths -notcontains 'docs/BROWSER.md') {
             throw 'The core package is missing the browser guide.'
@@ -61,12 +74,20 @@ foreach ($package in @('ChatGPTWebSdk','ChatGPTWebSdk.Native','ChatGPTWebSdk.Ope
     }
     @"
 $client
+// Compile the complete public pairing and streaming surface without user credentials or network requests.
+Func<Action<string>, CancellationToken, Task<ChatGPTWebSdk.Plan.ChatGptPlan>> pair =
+    (show, ct) => ChatGPTWebSdk.Plan.ChatGptPlan.SignInWithExtensionAsync("Example", "registration", show, ct);
+Func<ChatGPTWebSdk.Plan.ChatGptPlan, IAsyncEnumerable<string>> stream =
+    p => p.Chat("fixture", temporary: true).StreamAsync("test",
+        new[] { new ChatGPTWebSdk.Plan.PlanAttachment("input.txt", new byte[] { 97 }) });
 if (new ChatGPTWebSdk.Web.WebClientOptions().Mode != ChatGPTWebSdk.Web.WebExecutionMode.ApiOnly)
     throw new Exception("Unexpected default mode.");
 await using var interactive = ChatGPTWebSdk.Conversations.WebSession.Interactive(
     new ChatGPTWebSdk.Browser.BrowserOptions { DriverPath = "must-not-be-started" });
 if (interactive.Mode != ChatGPTWebSdk.Web.WebExecutionMode.BrowserOnly)
     throw new Exception("Unexpected interactive mode.");
+Func<ChatGPTWebSdk.Plan.ChatGptPlan, ChatGPTWebSdk.Plan.PlanConversation> bound =
+    plan => interactive.PlanChat(plan, "test");
 var code = ChatGPTWebSdk.Conversations.ChatCode.Parse("https://chatgpt.com/share/example");
 if (code.Kind != ChatGPTWebSdk.Conversations.ChatKind.Share) throw new Exception("Unexpected code.");
 "@ | Set-Content -LiteralPath "$path/Program.cs"
