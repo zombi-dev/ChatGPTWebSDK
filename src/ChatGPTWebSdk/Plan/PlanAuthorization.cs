@@ -144,6 +144,18 @@ internal sealed class PlanAuthorization
         { throw new SdkException("Open your default browser and restart ChatGPT sign-in.", "plan_browser_failed"); }
     }
 
+    private static HttpListenerResponse PrepareResponse(HttpListenerContext context)
+    {
+        var response = context.Response;
+        // Each step closes its response. Do not advertise a reusable connection to a queued POST.
+        response.KeepAlive = false;
+        response.ContentLength64 = 0;
+        response.Headers["Cache-Control"] = "no-store";
+        response.Headers["Referrer-Policy"] = "no-referrer";
+        response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+        return response;
+    }
+
     // A normal form POST opens a new tab. The extension never sees the authorization URL,
     // callback, tokens, or prompts. Only this process can choose the redirect destination.
     internal async Task PairAsync(HttpListener listener, string name, Action<string> showCode, CancellationToken ct)
@@ -158,9 +170,7 @@ internal sealed class PlanAuthorization
         while (true)
         {
             var context = await listener.GetContextAsync().WaitAsync(ct).ConfigureAwait(false);
-            using var response = context.Response;
-            response.Headers["Cache-Control"] = "no-store";
-            response.Headers["Referrer-Policy"] = "no-referrer";
+            using var response = PrepareResponse(context);
             var request = context.Request;
             if (request.HttpMethod != "POST" || request.RawUrl != "/auth/extension" ||
                 request.UserHostName != Callback.Authority || !IPAddress.IsLoopback(request.RemoteEndPoint.Address) ||
@@ -187,10 +197,7 @@ internal sealed class PlanAuthorization
         while (true)
         {
             var context = await listener.GetContextAsync().WaitAsync(ct).ConfigureAwait(false);
-            using var response = context.Response;
-            response.Headers["Cache-Control"] = "no-store";
-            response.Headers["Referrer-Policy"] = "no-referrer";
-            response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+            using var response = PrepareResponse(context);
             if (context.Request.HttpMethod != "GET" || context.Request.UserHostName != Callback.Authority ||
                 !IPAddress.IsLoopback(context.Request.RemoteEndPoint.Address) ||
                 context.Request.RawUrl is not { Length: < 16384 } url || !url.StartsWith("/auth/callback?", StringComparison.Ordinal))

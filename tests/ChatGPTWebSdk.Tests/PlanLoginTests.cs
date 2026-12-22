@@ -189,12 +189,17 @@ public sealed class PlanLoginTests : IDisposable
         var (accepted, replay) = a.StatusCode == HttpStatusCode.SeeOther ? (a, b) : (b, a);
         Assert.Equal(HttpStatusCode.SeeOther, accepted.StatusCode);
         Assert.True(accepted.Headers.Location == destination);
+        Assert.True(accepted.Headers.ConnectionClose);
+        Assert.Equal(0L, accepted.Content.Headers.ContentLength);
         Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        Assert.True(replay.Headers.ConnectionClose);
         Assert.Null(replay.Headers.Location);
         Assert.False(callback.IsCompleted);
 
         using var valid = await browser.GetAsync(auth.Callback + $"?state={auth.State}&code=fixture&client_id=issued", ct);
         Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        Assert.True(valid.Headers.ConnectionClose);
+        Assert.Contains("Sign-in response received.", await valid.Content.ReadAsStringAsync(ct));
         Assert.Equal(("issued", "fixture"), await callback.WaitAsync(ct));
     }
 
