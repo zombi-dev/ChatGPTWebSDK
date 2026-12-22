@@ -81,9 +81,13 @@ public sealed class ProxyTests
     public async Task Kestrel_loopback_server_accepts_real_TCP_requests_and_preserves_turns()
     {
         using var factory = new Factory();
-        factory.UseKestrel(0);
+        // Bind the ephemeral port before startup. The integer overload can race app.RunAsync
+        // by clearing the server's address collection after Kestrel has locked it.
+        factory.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
         using var http = Authorized(factory, AliceKey);
-        Assert.NotEqual(80, http.BaseAddress!.Port);
+        Assert.Equal("127.0.0.1", http.BaseAddress!.Host);
+        Assert.InRange(http.BaseAddress.Port, 1, 65535);
+        Assert.NotEqual(80, http.BaseAddress.Port);
         var capabilities = await http.GetFromJsonAsync<JsonObject>("/capabilities");
         Assert.Equal(353, capabilities!["spec"]!["operationCount"]!.GetValue<int>());
         var first = await http.PostAsJsonAsync("/v1/responses", new { model = "gpt-6", input = "one" });
