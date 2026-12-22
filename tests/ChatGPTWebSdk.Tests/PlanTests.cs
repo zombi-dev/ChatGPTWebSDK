@@ -120,6 +120,47 @@ public sealed class PlanTests
         Assert.Equal([1, 1, 1, 3], counts);
     }
 
+    [Theory, InlineData("../example.jpg"), InlineData("C:\\file.txt"), InlineData("document\n.pdf"),
+        InlineData("audio.wav"), InlineData("https://example.invalid/a.png")]
+    public void RejectExternalReferencesAndUnknownMedia(string name) =>
+        Assert.Throws<ArgumentException>(() => new PlanAttachment(name, new byte[1]));
+
+    [Fact]
+    public async Task InlineAttachmentsAreBoundedAndNeverReplayedOrPersisted()
+    {
+        var store = new InMemoryConversationStore();
+        var bodies = new List<string>();
+        using var plan = Plan(async (req, ct) =>
+        {
+            Assert.Equal("/v1/responses", req.RequestUri!.AbsolutePath);
+            bodies.Add(await req.Content!.ReadAsStringAsync(ct));
+            return Stream(Prefix + End);
+        });
+        var chat = plan.Chat(store: store);
+        var image = new PlanAttachment("sample.PNG", new byte[] { 1, 2, 3 });
+        var file = new PlanAttachment("private.pdf", "%PDF"u8.ToArray());
+        Assert.Equal("PlanAttachment", file.ToString());
+        await Assert.ThrowsAsync<ArgumentException>(() => chat.SendAsync("input", Enumerable.Repeat(image, 9).ToArray(), Model));
+        var large = new PlanAttachment("large.txt", new byte[PlanAttachment.MaxBytes]);
+        await Assert.ThrowsAsync<ArgumentException>(() => chat.SendAsync("input", [large, image], Model));
+        Assert.Empty(bodies);
+        Assert.Equal("part", await chat.SendAsync("describe", [image, file], Model));
+        var parts = JsonFields.Parse(Assert.Single(bodies)).Rows("input")[0].Rows("content");
+        Assert.Equal("describe", parts[0].Text("text"));
+        Assert.Equal("input_image", parts[1].Text("type"));
+        Assert.Equal("data:image/png;base64,AQID", parts[1].Text("image_url"));
+        Assert.Equal("input_file", parts[2].Text("type"));
+        Assert.Equal("private.pdf", parts[2].Text("filename"));
+        Assert.Equal("data:application/pdf;base64,JVBERg==", parts[2].Text("file_data"));
+        await chat.SendAsync("next", Model);
+        Assert.DoesNotContain("base64", bodies[1]);
+        Assert.DoesNotContain("private.pdf", bodies[1]);
+        await using var lease = await store.AcquireAsync(new("plan-test", "default"));
+        Assert.Equal(4, lease.State.History.Count);
+        Assert.All(lease.State.History, item => Assert.Null(item.Content));
+        Assert.Empty(lease.State.Files);
+    }
+
     [Fact]
     public async Task FailedRefreshCannotBeReplayed()
     {

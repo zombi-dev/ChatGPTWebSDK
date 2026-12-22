@@ -44,7 +44,7 @@ public sealed partial class ChatGptPlan
         ResponseEvent.Decode(FramesAsync(body, ct), ct: ct);
 }
 
-/// <summary>Text-only Responses API chat with explicit local context and no implicit web or billing fallback.</summary>
+/// <summary>Responses API chat with local text history and no implicit web or billing fallback.</summary>
 public sealed class PlanConversation
 {
     private readonly ChatGptPlan _plan;
@@ -54,19 +54,32 @@ public sealed class PlanConversation
     internal PlanConversation(ChatGptPlan plan, ConversationScope scope, IConversationStore store, bool temporary)
         => (_plan, _scope, _store, Temporary) = (plan, scope, store, temporary);
 
-    public async Task<string> SendAsync(string prompt, ModelInfo? model = null, ReasoningEffort? effort = null,
-        CancellationToken ct = default)
+    public Task<string> SendAsync(string prompt, ModelInfo? model = null, ReasoningEffort? effort = null,
+        CancellationToken ct = default) => SendAsync(prompt, [], model, effort, ct);
+
+    /// <summary>Attachments apply to this turn only. The saved local context contains the prompt and answer text.</summary>
+    public async Task<string> SendAsync(string prompt, IReadOnlyList<PlanAttachment> attachments, ModelInfo? model = null,
+        ReasoningEffort? effort = null, CancellationToken ct = default)
     {
         var reply = new StringBuilder();
-        await foreach (var delta in StreamAsync(prompt, model, effort, ct).ConfigureAwait(false)) reply.Append(delta);
+        await foreach (var delta in StreamAsync(prompt, attachments, model, effort, ct).ConfigureAwait(false)) reply.Append(delta);
         return reply.ToString();
     }
 
-    public async IAsyncEnumerable<string> StreamAsync(string prompt, ModelInfo? model = null, ReasoningEffort? effort = null,
-        [EnumeratorCancellation] CancellationToken ct = default)
+    public IAsyncEnumerable<string> StreamAsync(string prompt, ModelInfo? model = null, ReasoningEffort? effort = null,
+        CancellationToken ct = default) => StreamAsync(prompt, [], model, effort, ct);
+
+    /// <summary>Inline files and images are sent directly with the turn. No file ID or local path is transmitted.</summary>
+    public async IAsyncEnumerable<string> StreamAsync(string prompt, IReadOnlyList<PlanAttachment> attachments,
+        ModelInfo? model = null, ReasoningEffort? effort = null, [EnumeratorCancellation] CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(attachments);
+        if (attachments.Count > 8) throw new ArgumentException("At most eight attachments per plan turn.", nameof(attachments));
+        var files = attachments.ToArray();
+        if (files.Length > 8 || files.Any(f => f is null) || files.Sum(f => (long)f.Bytes.Length) > PlanAttachment.MaxBytes)
+            throw new ArgumentException("Provide up to eight attachments totaling at most 8 MiB.", nameof(attachments));
         await using var lease = await _store.AcquireAsync(_scope, ct).ConfigureAwait(false);
         var state = lease.State;
         if (state.Scope != _scope || state.ConversationId != null || state.RequiresReconciliation ||
@@ -87,7 +100,18 @@ public sealed class PlanConversation
                 throw new SdkException("Cannot send this thread as a local text chat.", "plan_history_mismatch");
             input.Add(new JsonObject { ["role"] = message.Role, ["content"] = message.Text });
         }
-        input.Add(new JsonObject { ["role"] = "user", ["content"] = prompt });
+        JsonNode content = JsonValue.Create(prompt)!;
+        if (files.Length != 0)
+        {
+            var parts = new JsonArray(new JsonObject { ["type"] = "input_text", ["text"] = prompt });
+            foreach (var file in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                parts.Add(file.ToPart());
+            }
+            content = parts;
+        }
+        input.Add(new JsonObject { ["role"] = "user", ["content"] = content });
         var body = new JsonObject { ["model"] = model.Id, ["input"] = input, ["stream"] = true, ["store"] = false };
         if (model.Resolve(effort) is string level) body["reasoning"] = new JsonObject { ["effort"] = level };
         var text = new StringBuilder();
