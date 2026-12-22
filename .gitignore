@@ -17,5 +17,8 @@ TestResults/
 
 .local/
 *.auth.json
+sdk-plan-registration.json
+sdk-plan-registration.json.lock
+sdk-plan-registration.json.*.tmp
 authentication.txt
 smoke-report.json
