@@ -122,6 +122,39 @@ public sealed class PlanLoginTests : IDisposable
         Assert.Null((await PlanRegistration.LoadAsync(Registration, timeout.Token)).Client);
     }
 
+    [Theory, InlineData("method"), InlineData("path"), InlineData("media"), InlineData("length"), InlineData("code")]
+    public async Task InvalidPairingCannotRedirectOrConsumeTheRealCode(string invalid)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = timeout.Token;
+        using var listener = PlanAuthorization.Listen(out var port);
+        var auth = new PlanAuthorization(new(Guid.NewGuid()), port);
+        using var browser = Loopback();
+        var issued = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pairing = auth.PairAsync(listener, "Fixture", issued.SetResult, ct);
+        var code = (await issued.Task.WaitAsync(ct)).Split('-', 2)[1];
+        var endpoint = new Uri(auth.Callback, "/auth/extension");
+        var value = invalid switch
+        {
+            "length" => code + "a",
+            "code" => (code[0] == 'a' ? "b" : "a") + code[1..],
+            _ => code
+        };
+        using var request = new HttpRequestMessage(invalid == "method" ? HttpMethod.Put : HttpMethod.Post,
+            invalid == "path" ? new Uri(endpoint, "?extra=1") : endpoint);
+        request.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["pair"] = value });
+        if (invalid == "media") request.Content.Headers.ContentType = new("text/plain");
+        using var rejected = await browser.SendAsync(request, ct);
+        Assert.Equal(invalid == "code" ? HttpStatusCode.Forbidden : HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Null(rejected.Headers.Location);
+        Assert.False(pairing.IsCompleted);
+        using var valid = new FormUrlEncodedContent(new Dictionary<string, string> { ["pair"] = code });
+        using var accepted = await browser.PostAsync(endpoint, valid, ct);
+        await pairing.WaitAsync(ct);
+        Assert.Equal(HttpStatusCode.SeeOther, accepted.StatusCode);
+        Assert.True(accepted.Headers.Location == auth.Authorize("Fixture"));
+    }
+
     [Fact]
     public async Task PairingIsSingleUseAndReauthorizationKeepsTheAccount()
     {
