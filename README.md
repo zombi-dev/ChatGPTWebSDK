@@ -1,9 +1,3 @@
-# Archive notice
-I am currently dealing with much bigger tasks so I don't have enough time to do this right now. I will get back to working on this sometime in the future. **(forks are welcome)**
-
-# Notice!
-This was designed by zombi.dev and made with GPT 6.1 Sol (max). This means it is made of a high standard by a smart AI model, and it is personally used, verified, and tested by me (a human), so issues are not expected.
-
 # ChatGPT Web SDK for C#
 
 ## 1. Download the authentication extension
@@ -165,3 +159,6 @@ This community project is independent of OpenAI. Use accounts and tools you are 
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=zombi-dev/chatgptwebsdk&type=date&legend=top-left" />
  </picture>
 </a>
+
+# Notice!
+This was designed by zombi.dev and originally made with GPT 6.1 Sol (max), then rewrote by GPT 6.3 Astra (max). This means it is made of a high standard by a smart AI model, and it is personally used, verified, and tested by me (a human), so issues are not expected.
