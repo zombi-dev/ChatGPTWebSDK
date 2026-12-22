@@ -289,7 +289,9 @@ Hybrid and BrowserOnly need local Chrome or Chromium and a matching ChromeDriver
 
 ## Verified support
 
-**2,220 checks passed on Linux for 2.1.0.** A key-protected local model answered, streamed and remembered a follow-up over both Chat Completions and Responses. We checked OpenAI, Gemini, OpenRouter and Claude compatibility against documentation and local fixtures. We made no live requests to those providers. [Results and open checks](docs/VERIFICATION.md#210-api-key-chat)
+**[2.1.0 passed on Linux, Windows and both Mac architectures.](docs/VERIFICATION.md#hosted-results-for-210)** Linux ran all 2,220 checks, including 11 Chromium tests. [Verify your download](docs/VERIFICATION.md#published-files-for-210)
+
+A key-protected local model answered, streamed and remembered a follow-up over both Chat Completions and Responses. We checked OpenAI, Gemini, OpenRouter and Claude compatibility against documentation and local fixtures. We made no live requests to those providers. [Results and open checks](docs/VERIFICATION.md#210-api-key-chat)
 
 <details>
 <summary><strong>See 2.0.0 live account results and platform limits</strong></summary>

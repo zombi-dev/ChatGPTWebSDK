@@ -26,6 +26,34 @@ We traced the three [CodeQL warnings](https://codeql.github.com/codeql-query-hel
 
 The first Ubuntu run exposed an intermittent early connection close during a simultaneous second POST. The loopback handler now tells clients to close the connection and specifies the response length. We reproduced the failure locally before the fix. Afterward, 10,000 synthetic two-request trials passed on Linux across .NET 10.0.12 and 10.0.16, including the follow-up callback.
 
+### Hosted results for 2.1.0
+
+[GitHub Actions](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114256669) tested the [tagged commit](https://github.com/zombi-dev/ChatGPTWebSDK/commit/3eb1670c1f3eba3ad6e4341568e99ce5b8dda8c4) on all four platforms. GitHub reported three Apple silicon capacity timeouts before a runner picked up the job. The successful run kept the original matrix and all test requirements.
+
+| Runner | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| [Ubuntu 26.04](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114256669/job/157878845381) | 2,220 | 0 | 0 |
+| [Windows Server 2025](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114256669/job/157878846356) | 2,209 | 0 | 11 |
+| [macOS 15 on Intel](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114256669/job/157878944384) | 2,209 | 0 | 11 |
+| [macOS 15 on Apple silicon](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114256669/job/157878844686) | 2,209 | 0 | 11 |
+
+The 11 Chromium tests run only on Linux against loopback fixtures. [CodeQL](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114252537) reported zero findings for C#, JavaScript/TypeScript, Python and Actions. GitHub marked all three pairing alerts fixed. No alerts were dismissed.
+
+### Published files for 2.1.0
+
+The [build](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51114256669/job/157883807309) produced the eight archives. The [publisher](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51126289073) added the [SHA-256 manifest](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.1.0/SHA256SUMS.txt) and published the [immutable release](https://github.com/zombi-dev/ChatGPTWebSDK/releases/tag/v2.1.0). All eight anonymous downloads matched the hosted build byte for byte and passed the manifest checks. GitHub CLI verified the signed release attestation and each of the nine uploaded files, including the manifest. Separately, both GitHub source archives matched all 3,509 files in the tag.
+
+To verify a downloaded file from any directory, substitute its filename in the second command.
+
+```sh
+gh release verify v2.1.0 --repo zombi-dev/ChatGPTWebSDK
+gh release verify-asset v2.1.0 ChatGPTWebSdk.2.1.0.nupkg --repo zombi-dev/ChatGPTWebSDK
+```
+
+- Fresh .NET 8 consumer projects restored and ran each downloaded NuGet package. The replacement contained all 8,767 checked public and protected signatures from OpenAI .NET 2.14.0. The downloaded DLL bundle compiled QuickStart and passed the local inference check over both protocols. The proxy started in all four modes and rejected requests without its key.
+- A clean Chromium profile loaded the published extension. A wrong code returned 403, a valid code returned 303 and replay returned 400. The browser stopped before external sign-in. The Firefox package passed lint and remains unsigned. The live Firefox login below was performed with 2.0.0.
+- The public GitHub README rendered at desktop and mobile widths with all 15 images, both animations, both reduced-motion stills and all nine release links. All five C# examples compiled on .NET 8 and .NET 10 with the public package. The local MCP example returned 42 on both. No billable API requests were made.
+
 ## 2.0.0 baseline
 
 Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean checkout with .NET 8 and 10, Node.js and PowerShell installed. The main test command is `./test.ps1`. The build runs the offline native example, builds release packages, checks archive paths and checksums, compiles the extracted QuickStart and tests all three package choices in fresh consumers. The core and both integrations target .NET 8. The proxy and development tools target .NET 10.
