@@ -2,10 +2,29 @@
 
 Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean checkout with .NET 8 and 10, Node.js and PowerShell installed. The main test command is `./test.ps1`. The build runs the offline native example, builds release packages, checks archive paths and checksums, compiles the extracted QuickStart and tests all three package choices in fresh consumers. The core and both integrations target .NET 8. The proxy and development tools target .NET 10.
 
+## Live generation checks, December 21–22, 2026
+
+**Plan access succeeded.** With the user's approval, the system browser and the temporary Firefox extension each completed OpenAI sign-in. The catalog showed nine eligible models for the tested account. The SDK sent synthetic prompts without manual message entry or chat links. Both runs delivered four text updates each for a regular and a temporary local thread. A follow-up recalled the regular thread's value after the intervening temporary turn. The paired run used a BrowserOnly session for the regular thread and Hybrid for the temporary thread. It also completed a low-effort turn and interrupted another stream locally. No server-side cancellation was confirmed.
+
+A fresh ApiOnly session with explicit plan access identified a synthetic PNG's color, read a random identifier from a one-page PDF in a temporary thread and recalled the color in the first thread. Both threads used the same local name. The response stream delivered one text update for the image and three for the PDF. No captured traffic or platform API key was used for those requests.
+
+**Website generation is still unconfirmed.** These are distinct routes. The plan tests used [OpenAI's public Responses endpoint](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) with local context. They did not create website conversations. Neither a public share nor pasting a private URL is necessary for the plan route.
+
+| Website control | Ordinary conversation | Temporary conversation |
+| --- | --- | --- |
+| ApiOnly | Account recognized. HTTP 200 requirements requested Turnstile, proof of work and observer checks before submission. | Same result before submission. |
+| Hybrid | Native preflight requested a browser handoff. | Same handoff. Neither handoff proves submission. |
+| BrowserOnly | A fresh regular-first control stopped at sign-in with a generic driver failure before the SDK confirmed readiness. | An earlier session reached the signed-in composer and encountered verification during temporary-chat navigation. |
+
+The matching preflight results rule out a temporary-chat-only explanation for native requests on this account. Account discovery succeeded. It does not guarantee permission to generate. The browser results cannot identify which browser signal mattered, whether the website would accept a fully signed-in regular turn, or whether a different account would behave the same way. The SDK now preserves the last browser stage and distinguishes dialogs, page errors and timeouts. No verification was suppressed.
+
+**Two implementation issues were reproducible.** An HTTP 200 plan stream omitted its media type. The plan reader now accepts that case while requiring a valid SSE stream, text and a matching completion event. Explicit HTML, malformed data, interrupted streams and mismatched response IDs fail. Separately, the optional Dot activity header returned 404. A fresh read using `GetActivityOverviewAsync` returned topics with a missing header. Other errors and the strict header method retain their original behavior.
+
 ## What each test proves
 
 | Surface | Evidence | Boundary |
 | --- | --- | --- |
+| ChatGPT plan | Live default browser and paired Firefox sign-in, model selection, streaming, follow-ups, local temporary isolation, PNG, PDF, low effort and local cancellation. Synthetic tests also cover a real loopback callback, signed fixture identities, wrong accounts, single-use pairing and refresh failures. | Local plan threads only. No live coverage of every model, attachment format, membership tier, or workspace. |
 | ChatGPT ApiOnly | A current session returned HTTP 200 for account, 31 regular models, Dot list and requirements. The requirements response requested Turnstile, proof of work and the observer check. | `WebChallengeException` occurred before the conversation write. No automatic web generation, edit or upload was confirmed. |
 | BrowserOnly | Real local Chromium against a loopback page tested signed-in detection, streaming, two turns, attachment selection, model and effort changes, temporary chats, read-only Dot access, one full opt-in MCP tool loop, failures, cancellation and disposal with a paused reader. Live Chromium reached the signed-in composer and then verification on temporary navigation. | The service did not allow the automated temporary turn to proceed. No browser generation is claimed. |
 | Hybrid | Native-first routing, preflight handoff, account confirmation and single-submit guards were tested locally. A private link from an ordinary browser was checked with authorized live history. `ConfirmBrowserTurnAsync` confirmed exactly one user-submitted synthetic prompt, its finished reply and the returned model. | The user submitted the live prompt. This is a read-back test. WebDriver generation and browser-based MCP remain unverified against ChatGPT. |
@@ -15,7 +34,7 @@ Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean 
 | OpenAI platform | Local HTTP fixtures and a real loopback WebSocket exchange with fragmented responses, reuse, failure and replay handling | No billable platform key was used. Hosted responses, remote MCP, background cancellation and resumption still need a live acceptance run. |
 | Accounts | Synthetic Free, Plus, Pro and variant responses, unknown plans, disabled models and missing limits | One authorized web session and the installed Codex login were available. No claim of live acceptance for each tier. |
 | MCP | Local HTTP, real stdio test server, tools, scoped policy, malformed arguments, approvals, pending outcomes and duplicate IDs | An arbitrary third-party server can have additional authentication and transport requirements. |
-| Packaging | Local Linux builds, upstream public-signature comparison, archive and package consumers and extension checks | The Windows and macOS workflows and actual installation of each extension require separate verification. |
+| Packaging | Local Linux builds, upstream public-signature comparison, archive and package consumers and extension checks | Desktop Firefox pairing was live. Chromium popup checks used a local fixture. Windows, macOS and mobile acceptance remain separate. |
 
 ## Local replay of the redesigned interface
 
@@ -36,13 +55,13 @@ dotnet run --project examples/Native -- --dot
 
 The first command is offline. The second starts your signed-in Codex CLI and reads available models. The third uses `CHATGPT_WEB_AUTH` to count available merged choices and the first project and Dot pages. The last requires `CHATGPT_WEB_AUTH` and `CHATGPT_DOT_URL` and reads a room without sending a message or a read receipt. Supply secrets privately.
 
-`--web` submits a temporary test prompt if the service permits it. `--api` submits a platform request using `OPENAI_API_KEY` and `OPENAI_MODEL` and can incur charges. Choose those flags only for an authorized account. Confirm any uncertain result before starting a new test.
+`--plan` opens the system browser. `--plan-extension` pairs the installed extension. Each submits three synthetic turns on the selected plan. See [plan sign-in](BROWSER.md#stream-with-your-signed-in-browser). `--web` submits a temporary test prompt if the service permits it. `--api` submits a platform request using `OPENAI_API_KEY` and `OPENAI_MODEL` and can incur charges. Choose those flags only for an authorized account. Confirm any uncertain result before starting a new test.
 
 ## Browser checks
 
 Linux CI sets `CHATGPT_WEB_TEST_BROWSER=1` with matching Chrome and ChromeDriver on PATH. For local Chromium, set `CHATGPT_WEB_TEST_BINARY` to its absolute path. Run `dotnet test tests/ChatGPTWebSdk.Tests -c Release --filter FullyQualifiedName~BrowserIntegrationTests`. These tests use a real headless browser restricted to a local fixture and no sign-in. Without the opt-in they are skipped. The live path is always visible.
 
-Run `dotnet run --project examples/Native -- --browser` for an interactive temporary chat or `--hybrid` with a private web export. `--confirm` reads one regular turn you submitted yourself and requires a private chat URL. The examples use synthetic prompts, avoid printing private text and never create a public share.
+Run `dotnet run --project examples/Native -- --browser` for an interactive temporary chat or `--hybrid` with a private web export. Append `--regular` to `--web`, `--browser` or `--hybrid` to explicitly allow a saved website conversation. `--confirm` reads one regular turn you submitted yourself and requires a private chat URL. The examples use synthetic prompts, avoid printing private text and never create a public share.
 
 ## Release checks
 

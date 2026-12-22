@@ -6,7 +6,10 @@ The planned 1.8.0 and 1.9.0 updates were combined into this major release. Neith
 
 ### Added
 
+- Sign in with ChatGPT through your system browser or pair the Chromium or Firefox extension. The SDK checks the issued identity and plan permission, keeps session tokens in memory and serializes refreshes.
+- Use `plan.Chat()` or `web.PlanChat(plan)` for automatic Responses streaming, local follow-ups, isolated temporary threads, model and reasoning selection and single-turn inline files. Website chats require separate web access.
 - Rewritten visible BrowserOnly and Hybrid sessions using local ChromeDriver. APIOnly stays the default. The SDK tracks browser progress and actual message IDs and handles cancellation without retrying uncertain writes.
+- Browser sign-in failures preserve the last observed stage. The plan reader accepts a missing SSE media type only on a valid stream and requires completed text before committing history. A Dot activity overview retains topics when its optional header is absent.
 - Hybrid can verify a user-submitted turn against private history. Native verification diagnostics identify the stage and requested checks without exposing challenge data.
 
 - `WebSession` and owner-scoped `WebConversation` clients with validated chat IDs, share and Dot links, branch refresh, temporary and project contexts, file uploads and downloads.
