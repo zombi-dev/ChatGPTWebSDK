@@ -52,8 +52,16 @@ public sealed class ApiChatTests
             var body = JsonFields.Parse(raw);
             Assert.Equal("org/model:v1", body.Text("model"));
             var entries = body.Rows(responses ? "input" : "messages");
-            if (responses) Assert.False(body["store"]!.GetValue<bool>());
-            else Assert.False(body.ContainsKey("store"));
+            if (responses)
+            {
+                Assert.False(body["store"]!.GetValue<bool>());
+                Assert.All(entries, message => Assert.Equal("message", message.Text("type")));
+            }
+            else
+            {
+                Assert.False(body.ContainsKey("store"));
+                Assert.All(entries, message => Assert.Null(message.Text("type")));
+            }
             if (calls == 1)
             {
                 Assert.Single(entries);

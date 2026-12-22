@@ -127,7 +127,9 @@ public sealed partial class ApiChat
     private ResponseRequest Response(ChatMessage[] messages, ReasoningEffort? effort) => new()
     {
         Model = Model, Effort = effort, Extra = new() { ["store"] = false },
-        Input = new JsonArray(messages.Select(m => new JsonObject { ["role"] = m.Role, ["content"] = m.Content }).ToArray())
+        // Some Responses servers require the discriminator to parse replayed assistant messages.
+        Input = new JsonArray(messages.Select(m => new JsonObject
+            { ["type"] = "message", ["role"] = m.Role, ["content"] = m.Content }).ToArray())
     };
 
     private ChatCompletionRequest Completion(ChatMessage[] messages, ReasoningEffort? effort) => new()
