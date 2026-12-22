@@ -19,6 +19,11 @@ using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
+    if (args.FirstOrDefault() == "--api-chat")
+    {
+        await ApiKeyDemo.RunAsync(args, stop.Token);
+        return;
+    }
     var authentication = Environment.GetEnvironmentVariable("CHATGPT_WEB_AUTH");
     if (string.IsNullOrWhiteSpace(authentication))
     {

@@ -111,6 +111,9 @@ try
                 Console.WriteLine("Confirmed a ChatGPT web reply.");
             }
             break;
+        case "--api-chat":
+            await QuickStart.ApiKeyDemo.RunAsync(args, ct);
+            break;
         case "--api":
             using (var api = new ApiSession(Required("OPENAI_API_KEY")))
             {
@@ -125,7 +128,7 @@ try
             }
             break;
         default:
-            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --plan, --plan-extension, --web, --hybrid, --browser, --confirm or --api.");
+            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --plan, --plan-extension, --web, --hybrid, --browser, --confirm, --api or --api-chat [openai|gemini|openrouter|claude|custom|custom-responses].");
             return 2;
     }
     return 0;
