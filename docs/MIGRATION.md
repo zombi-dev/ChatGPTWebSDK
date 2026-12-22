@@ -4,6 +4,8 @@ Upgrade the core SDK and your chosen integration together. Back up private sessi
 
 | 1.x usage | 2.0 change |
 | --- | --- |
+| Clicking the authentication extension | The popup offers **Continue with ChatGPT**. Start `ChatGptPlan.SignInWithExtensionAsync` locally first. The legacy export moved under **Advanced**. It still works with `WebSession.Connect`. |
+| Automatic streaming with a signed-in account | Opt in to [local plan threads](BROWSER.md#stream-with-your-signed-in-browser) with `plan.Chat()` or `web.PlanChat(plan)`. They use the Responses API and local history. Existing website IDs stay with `web.Chat()`. |
 | Browser package and modes | Browser settings now live in the core package under `ChatGPTWebSdk.Browser`. Use `WebExecutionMode` in the core and `ChatGPTWebMode` in either OpenAI integration. `Hybrid` (1), `BrowserOnly` (2) and the default `ApiOnly` (3) retain their numeric values. See [browser setup](BROWSER.md). |
 | Challenge handling | The native client reports `WebChallengeException` with a stage. Hybrid can use an ordinary interactive turn when verification is requested before submission. The former challenge solver, interception and token reuse are removed. |
 | `ExternalApi` (0) | Retained for native integrations with application-provided authorization. Native mode never launches a browser. |

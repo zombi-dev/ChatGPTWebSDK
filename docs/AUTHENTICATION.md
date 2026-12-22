@@ -2,20 +2,26 @@
 
 | Backend | How to sign in |
 | --- | --- |
+| ChatGPT plan | Use `ChatGptPlan.SignInAsync` in your system browser or `SignInWithExtensionAsync` in your chosen browser profile. Both require explicit approval for [plan usage](https://chatgpt.com/settings/usage). |
 | OpenAI platform | Give `ApiSession` a platform API key or credential callback. A ChatGPT web session cannot substitute for an API key. |
 | Codex threads and goals | Sign in with the installed Codex CLI before starting `CodexClient`. The app-server manages that login. |
 | Codex OAuth HTTP | Use an explicit session provider following the [OAuth guide](OAUTH.md). |
 | ChatGPT and Dots | Use your own authorized session through `WebSession.Connect` or `IWebCredentialProvider`. An additional verification or per-message authorization requirement can still apply. |
 
-Imported sessions use the SDK’s HTTP identity. Browser user-agent and client hint fields in older exports are ignored for requests. Only install an extension if you choose to export a ChatGPT web session. The SDK starts no browser. Keep private material out of chat, issue reports, command-line arguments, diagnostic output and repositories. If an export was exposed, revoke the affected session and sign in again before generating a replacement.
+Imported sessions use the SDK’s HTTP identity. Browser user-agent and client hint fields in older exports are ignored for requests. The default web mode uses native HTTP. Interactive website modes and explicit plan sign-in open a browser. Keep private material out of chat, issue reports, command-line arguments, diagnostic output and repositories. If an export was exposed, revoke the affected session and sign in again before generating a replacement.
+
+## Connect a local app
+
+The extension opens a popup. For approved plan access, run `dotnet run --project examples/Native -- --plan-extension` on the same machine, enter the single-use code shown in your private terminal and select **Continue with ChatGPT**. Verify the application's name and requested permissions. Authorization finishes at a loopback callback. Wait for the local app to confirm success. The example will send three synthetic turns using the selected plan. No clipboard export is needed.
+
+Use `--plan` for the same example in the system browser without the extension. [See the C# example and storage details](BROWSER.md#stream-with-your-signed-in-browser). Keep the registration file private. It contains identifiers and a digest of the account binding. Access and refresh tokens stay in memory.
 
 ## Install in Chromium browsers
 
 1. Download and extract `chatgpt-web-sdk-auth-chromium-VERSION.zip` from [GitHub Releases](https://github.com/zombi-dev/ChatGPTWebSDK/releases).
 2. Open your browser's extensions page, enable Developer mode, select **Load unpacked**, and choose the extracted directory containing `manifest.json`. Examples: `chrome://extensions`, `edge://extensions`, `brave://extensions`, and `vivaldi://extensions`.
 3. Pin **ChatGPT Web SDK Auth** to the toolbar if necessary.
-4. Open `https://chatgpt.com/`, sign in, and click the extension. The tab must remain open and focused while it copies.
-5. Paste the copied `cgweb1.` string into your application's authentication setting.
+4. Open the extension and choose the appropriate action below.
 
 The manifest requires a compatible Chromium extension API equivalent to Chrome 119 or later. Browser policies or vendor restrictions can disable unpacked extensions. The release is an unpacked extension ZIP, not a Chrome Web Store installation.
 
@@ -24,12 +30,14 @@ The manifest requires a compatible Chromium extension API equivalent to Chrome 1
 1. Download `chatgpt-web-sdk-auth-firefox-VERSION.xpi` or extract the Firefox ZIP.
 2. In Firefox 140 or later, open `about:debugging#/runtime/this-firefox` and select **Load Temporary Add-on**.
 3. Choose the XPI, or the extracted `manifest.json`.
-4. Open a signed-in ChatGPT tab and click **ChatGPT Web SDK Auth** in the extensions menu/toolbar.
+4. Select **ChatGPT Web SDK Auth** in the extensions menu or toolbar.
 
-The packaged XPI is unsigned. A temporary installation lasts until Firefox restarts. Permanent installation in normal Firefox requires Mozilla signing; this repository does not upload your extension or credentials to an add-on store. The manifest also declares Firefox for Android 142 as its minimum for the data-consent field, but live acceptance was performed on desktop Firefox. Installation and browser API restrictions on mobile vary.
+The packaged XPI is unsigned. A temporary installation lasts until Firefox restarts. Permanent installation in normal Firefox requires Mozilla signing. This repository does not upload your extension or credentials to an add-on store. The manifest also declares Firefox for Android 142 as its minimum for the data-consent field, but live acceptance was performed on desktop Firefox. Installation and browser API restrictions on mobile vary.
 
 
 ## Use a private export
+
+Only for website or Dot access, open your own signed-in ChatGPT tab, click the extension, expand **Advanced · Web session export** and choose **Copy web credentials**. Wait for a successful copy before storing the result. A plan login cannot substitute for this session.
 
 ```csharp
 using ChatGPTWebSdk.Conversations;

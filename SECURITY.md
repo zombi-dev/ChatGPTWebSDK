@@ -1,6 +1,6 @@
 # Security policy
 
-Security fixes target the latest release. Upgrade older versions before reporting a problem that has already been fixed. Version 2 removes browser drivers and automated challenge handling.
+Security fixes target the latest release. Upgrade older versions before reporting a problem that has already been fixed. Version 2 uses native networking by default. Optional website modes use a local driver and leave verification to the user.
 
 ## Report a vulnerability
 
@@ -10,7 +10,9 @@ Include the affected version, platform, relevant configuration with credentials 
 
 ## Credential and application boundaries
 
-The extension's copied string grants access to the signed-in ChatGPT session. Store it like a password, restrict its use to trusted processes and rotate the session if it leaks. The extension exports credentials only after an explicit toolbar click and copies them locally. The SDK's MCP registrations may contain credentials and can execute tools; register trusted servers and use allowlists and approval callbacks appropriate to your application.
+Plan pairing sends a one-use code to a local listener. Only enter a code from the application you just started. Check the app name and permissions before consenting. Never record the code, callback, authorization URL or tokens. Keep the registration file and any saved conversations in private storage. Close the local plan when finished. Disconnect an unwanted grant in [ChatGPT settings](https://chatgpt.com/settings/usage).
+
+The extension's optional advanced export grants access to the signed-in ChatGPT session. Store it like a password, restrict its use to trusted processes and rotate the session if it leaks. The extension exports credentials only after choosing **Copy web credentials** in the popup and copies them locally. The SDK's MCP registrations may contain credentials and can execute tools; register trusted servers and use allowlists and approval callbacks appropriate to your application.
 
 Bind each proxy key to its account and application user, use TLS for remote access and keep the proxy private unless you deliberately deploy it. Conversation isolation is an application boundary; it does not make multiple application users independent ChatGPT accounts.
 

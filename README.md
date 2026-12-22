@@ -8,9 +8,9 @@ This was designed by zombi.dev and made with GPT 6.1 Sol (max). This means it is
 
 ## 1. Download the authentication extension
 
-**Optional for ChatGPT web and Dots.** Choose [Chromium ZIP](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-chromium-2.0.0.zip), [Firefox XPI](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-firefox-2.0.0.xpi) or [Firefox ZIP](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-firefox-2.0.0.zip) from the 2.0 release. See [installation and private storage](docs/AUTHENTICATION.md). The Firefox package is unsigned.
+**Optional for plan sign-in, ChatGPT web and Dots.** Choose [Chromium ZIP](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-chromium-2.0.0.zip), [Firefox XPI](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-firefox-2.0.0.xpi) or [Firefox ZIP](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/chatgpt-web-sdk-auth-firefox-2.0.0.zip) from the 2.0 release. See [installation and private storage](docs/AUTHENTICATION.md). The Firefox package is unsigned.
 
-The extension copies a **session credential** on click. Keep it in a secret manager. Never paste it into a chat, issue or source file. Skip this step for BrowserOnly, the OpenAI platform or Codex CLI.
+Choose **Continue with ChatGPT** to pair a local app with your signed-in browser. You can also use the system browser without the extension. Only **Advanced → Copy web credentials** exports a sensitive web session. Keep that export in a secret manager.
 
 ## 2. Download the library
 
@@ -33,9 +33,24 @@ dotnet nuget add source "/absolute/path/to/packages" --name ChatGPTWebSdk-local
 dotnet add package ChatGPTWebSdk --version 2.0.0
 ```
 
-Configure `CHATGPT_WEB_AUTH` through your secret store for the first example. For a browser-free platform request, configure `OPENAI_API_KEY` and `OPENAI_MODEL` and use the second example. Each backend uses its own authentication, billing and conversation IDs.
+For eligible ChatGPT plans, run the first example and approve access in your browser. Requests count against your [plan usage](https://chatgpt.com/settings/usage). For website chats, configure `CHATGPT_WEB_AUTH` privately. The separate platform example uses `OPENAI_API_KEY` and `OPENAI_MODEL`.
 
 ## 4. Example code
+
+### Stream with your ChatGPT plan
+
+```csharp
+using ChatGPTWebSdk.Plan;
+
+var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "MyApp", "sdk-plan-registration.json");
+using var plan = await ChatGptPlan.SignInAsync("MyApp", file);
+var chat = plan.Chat("support", userId: "alice");
+await foreach (var delta in chat.StreamAsync("Give me a short greeting."))
+    Console.Write(delta);
+```
+
+Your browser handles consent. The SDK sends messages automatically. A plan thread keeps its text history in the SDK and never creates a chat in the website sidebar. Use `temporary: true` for a separate memory-only thread. Already using a `WebSession`? Call `web.PlanChat(plan, "support")` to use its application scope and store. See [extension pairing, attachments and limits](docs/BROWSER.md#stream-with-your-signed-in-browser).
 
 ### ChatGPT web
 
@@ -77,18 +92,19 @@ await foreach (var item in api.StreamAsync(turn))
 }
 ```
 
-Run `dotnet run --project examples/Native -- --check` in a source checkout for a credential-free check. [The runnable example](examples/Native/Program.cs) also has read-only `--codex-check`, `--discover` and `--dot` options. `--api` and `--web` submit live prompts.
+Run `dotnet run --project examples/Native -- --check` in a source checkout for a credential-free check. [The runnable example](examples/Native/Program.cs) also has read-only `--codex-check`, `--discover` and `--dot` options. `--plan` and `--plan-extension` check streaming and follow-ups with three synthetic turns on your plan. `--api` and `--web` submit live requests to their respective services.
 
 ## What changed in 2.0
 
 **Choose your execution mode.** `ApiOnly` uses native C# networking by default. `WebSession.Connect(export, WebExecutionMode.Hybrid)` keeps native reads and allows interactive turns. `WebSession.Interactive()` selects `BrowserOnly` and prompts for sign-in on first use. Both interactive modes use a visible local Chromium browser and matching ChromeDriver. See [setup and examples](docs/BROWSER.md).
 
-**Live testing** confirmed Codex generation, streaming, follow-ups, an image and interruption. The SDK verified a user-submitted web reply through private history. The service still required verification for automated ChatGPT generation. See [test coverage and limitations](docs/VERIFICATION.md).
+**Live testing** confirmed plan sign-in in Firefox, automatic streaming, isolated threads, follow-ups, image and PDF input, reasoning selection and local cancellation. Codex generation and private web history reads also worked. The website required additional verification for automated sends. See [test coverage and limitations](docs/VERIFICATION.md).
 
 The SDK uses managed HTTP, SSE, WebSockets and explicit stdio clients. Start with the [migration guide](docs/MIGRATION.md) for changes to authentication, package references, state and model selection.
 
 | Task | Where to start |
 | --- | --- |
+| ChatGPT plan sign-in | `ChatGptPlan.SignInAsync`, `SignInWithExtensionAsync` and [local threads](docs/BROWSER.md#stream-with-your-signed-in-browser) |
 | ChatGPT threads, share links and chat IDs | `web.Chat`, `web.OpenAsync`, `web.ReadShareAsync` and [chat codes](docs/GUIDE.md#open-a-chat-code) |
 | Redesigned ChatGPT chats | [Merged model picker, recent messages, stars and stream handoffs](docs/GUIDE.md#use-the-merged-chat-picker) |
 | Projects, temporary chats and attachments | [Conversation and file examples](docs/GUIDE.md#keep-a-chatgpt-conversation-per-user) |

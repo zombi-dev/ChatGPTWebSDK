@@ -6,6 +6,7 @@ The examples use .NET 8, C# 12, implicit usings and a caller-owned `Cancellation
 
 | Client | Authentication | Conversation state |
 | --- | --- | --- |
+| `ChatGptPlan` | [Browser consent or extension pairing](BROWSER.md#stream-with-your-signed-in-browser) | Local text history scoped to the verified account, user and thread. Temporary threads use a separate in-memory store. |
 | `ApiSession` | Platform API key or async credential delegate | Server conversation ID or previous response ID |
 | `WebSession` | Authorized ChatGPT session | Owner-scoped local binding to a ChatGPT conversation graph |
 | `web.Dots` | Same web session, plus separate permission for sends | Verified room membership, message IDs, cursors and settings |

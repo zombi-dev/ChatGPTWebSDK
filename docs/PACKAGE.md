@@ -10,7 +10,22 @@ Build a chat client on .NET 8 or later. Choose an explicit backend. The default 
 
 Reference only one OpenAI integration. Both depend on the core package. Keep the core and the integration on the same version.
 
-## First request
+## Stream with your ChatGPT plan
+
+```csharp
+using ChatGPTWebSdk.Plan;
+
+var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "MyApp", "sdk-plan-registration.json");
+using var plan = await ChatGptPlan.SignInAsync("MyApp", file);
+var chat = plan.Chat("support", userId: "alice");
+await foreach (var delta in chat.StreamAsync("Give me a short greeting."))
+    Console.Write(delta);
+```
+
+For eligible accounts your browser handles consent and subsequent requests use your [ChatGPT plan](https://chatgpt.com/settings/usage). The SDK sends messages automatically. A plan thread keeps its text history in the SDK and never creates a chat in the website sidebar. Use `temporary: true` for a separate memory-only thread. Already using a `WebSession`? Call `web.PlanChat(plan, "support")` to use its application scope and store. See [extension pairing, attachments and limits](https://github.com/zombi-dev/ChatGPTWebSDK/blob/main/docs/BROWSER.md#stream-with-your-signed-in-browser).
+
+## Platform request
 
 Set `OPENAI_API_KEY` and `OPENAI_MODEL` through your application's secret manager and configuration. This example uses the paid platform API.
 
