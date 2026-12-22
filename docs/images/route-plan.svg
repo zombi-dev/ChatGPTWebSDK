@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Plan sign-in">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#f3dcff"/>
+      <stop offset="1" stop-color="#9485ff"/>
+    </linearGradient>
+    <radialGradient id="bg" cx=".05" cy="0" r="1">
+      <stop stop-color="#9485ff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#081529" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="#081529"/>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#bg)" stroke="#f3dcff" stroke-opacity=".35"/>
+  <g fill="none" stroke="url(#ink)" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M21 16h22a7 7 0 0 1 7 7v14a7 7 0 0 1-7 7H31l-11 7v-7a7 7 0 0 1-6-7V23a7 7 0 0 1 7-7z"/>
+    <path d="m24 30 5 5 10-11" stroke="#e2d3ff"/>
+  </g>
+</svg>
