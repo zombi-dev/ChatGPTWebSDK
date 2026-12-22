@@ -35,6 +35,14 @@ test('Privileged release workflow checks provenance before downloading and has n
   assert(release.indexOf('await verifyReleaseSource') < release.indexOf('actions/download-artifact'));
   assert(!release.includes('ref: ${{')); assert(release.includes('head_repository.full_name == github.repository'));
 });
+test('Post-release documentation can skip publishing without skipping tests or packaging', () => {
+  const release = read('.github/workflows/release.yml');
+  const condition = release.slice(release.indexOf('    if: >-'), release.indexOf('    runs-on:'));
+  assert(condition.includes("github.event.workflow_run.conclusion == 'success' &&"));
+  assert(condition.includes("github.event.workflow_run.head_branch == github.event.repository.default_branch &&"));
+  assert(condition.trimEnd().endsWith("!contains(github.event.workflow_run.head_commit.message, '[skip release]')"));
+  for (const name of ['tests', 'build']) assert(!read(`.github/workflows/${name}.yml`).includes('[skip release]'));
+});
 test('Build is reusable and follows every successful test matrix job', () => {
   const build = read('.github/workflows/build.yml'), tests = read('.github/workflows/tests.yml');
   assert(build.includes('workflow_call:')); assert(!build.includes('workflow_run')); assert(tests.includes('needs: tests')); assert(tests.includes('uses: ./.github/workflows/build.yml'));
