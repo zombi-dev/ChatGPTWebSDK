@@ -31,15 +31,16 @@ public sealed partial class ApiSession
 
 /// <summary>A local, serialized text conversation with one model and one API provider.
 /// Each request includes the completed turns. Only a fully consumed successful reply extends history.</summary>
-public sealed class ApiChat
+public sealed partial class ApiChat
 {
     private const int MaxCharacters = 4 * 1024 * 1024;
-    private readonly ApiSession _session;
+    private readonly ApiSession? _session;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly List<ChatMessage> _history = [];
     private int _characters;
     public string Model { get; }
-    public ApiChatProtocol Protocol { get; }
+    /// <summary>Null when a caller-supplied IChatClient controls the wire protocol.</summary>
+    public ApiChatProtocol? Protocol { get; }
     public bool Temporary { get; }
 
     internal ApiChat(ApiSession session, string model, ApiChatProtocol protocol, bool temporary) =>
@@ -48,7 +49,7 @@ public sealed class ApiChat
     /// <summary>Forget the local transcript. Provider retention is controlled by the provider.</summary>
     public async Task ClearAsync(CancellationToken ct = default)
     {
-        _session.Check();
+        _session?.Check();
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try { _history.Clear(); _characters = 0; }
         finally { _gate.Release(); }
@@ -59,9 +60,11 @@ public sealed class ApiChat
         var messages = await BeginAsync(prompt, ct).ConfigureAwait(false);
         try
         {
-            var text = Protocol == ApiChatProtocol.Responses
-                ? ApiChatText.Response(await _session.Client.Responses.CreateAsync(Response(messages, effort), ct).ConfigureAwait(false))
-                : ApiChatText.Completion(await _session.Client.Chat.CompleteAsync(Completion(messages, effort), ct).ConfigureAwait(false));
+            var text = _session == null
+                ? await ProviderReplyAsync(messages, effort, ct).ConfigureAwait(false)
+                : Protocol == ApiChatProtocol.Responses
+                    ? ApiChatText.Response(await _session.Client.Responses.CreateAsync(Response(messages, effort), ct).ConfigureAwait(false))
+                    : ApiChatText.Completion(await _session.Client.Chat.CompleteAsync(Completion(messages, effort), ct).ConfigureAwait(false));
             Commit(prompt, text, ct);
             return text;
         }
@@ -75,9 +78,11 @@ public sealed class ApiChat
         var messages = await BeginAsync(prompt, ct).ConfigureAwait(false);
         try
         {
-            var deltas = Protocol == ApiChatProtocol.Responses
-                ? ApiChatText.ResponseStream(_session.Client.Responses.StreamAsync(Response(messages, effort), ct), ct)
-                : ApiChatText.CompletionStream(_session.Client.Chat.StreamAsync(Completion(messages, effort), ct), ct);
+            var deltas = _session == null
+                ? ProviderStreamAsync(messages, effort, ct)
+                : Protocol == ApiChatProtocol.Responses
+                    ? ApiChatText.ResponseStream(_session.Client.Responses.StreamAsync(Response(messages, effort), ct), ct)
+                    : ApiChatText.CompletionStream(_session.Client.Chat.StreamAsync(Completion(messages, effort), ct), ct);
             var text = new StringBuilder();
             await foreach (var delta in deltas.ConfigureAwait(false))
             {
@@ -93,12 +98,12 @@ public sealed class ApiChat
 
     private async Task<ChatMessage[]> BeginAsync(string prompt, CancellationToken ct)
     {
-        _session.Check();
+        _session?.Check();
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            _session.Check();
+            _session?.Check();
             if (prompt.Length > MaxCharacters - _characters)
                 throw new SdkException("Clear this chat or start a shorter thread.", "api_history_limit");
             return [.. _history, new("user", prompt)];
@@ -109,7 +114,7 @@ public sealed class ApiChat
     private void Commit(string prompt, string text, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _session.Check();
+        _session?.Check();
         if (string.IsNullOrWhiteSpace(text)) throw ApiChatText.Incomplete();
         if (text.Length > MaxCharacters) throw TooLarge();
         _history.Add(new("user", prompt));
