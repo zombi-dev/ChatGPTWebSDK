@@ -24,6 +24,8 @@ We traced the three [CodeQL warnings](https://codeql.github.com/codeql-query-hel
 
 [Loopback tests](../tests/ChatGPTWebSdk.Tests/PlanLoginTests.cs) cover malformed requests, an incorrect form field with the right value, forwarded headers, simultaneous submissions of one code, sequential replay and the required callback. A single submission received the expected redirect in the concurrent test. These checks use synthetic credentials.
 
+The first Ubuntu run exposed an intermittent early connection close during a simultaneous second POST. The loopback handler now tells clients to close the connection and specifies the response length. We reproduced the failure locally before the fix. Afterward, 10,000 synthetic two-request trials passed on Linux across .NET 10.0.12 and 10.0.16, including the follow-up callback.
+
 ## 2.0.0 baseline
 
 Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean checkout with .NET 8 and 10, Node.js and PowerShell installed. The main test command is `./test.ps1`. The build runs the offline native example, builds release packages, checks archive paths and checksums, compiles the extracted QuickStart and tests all three package choices in fresh consumers. The core and both integrations target .NET 8. The proxy and development tools target .NET 10.
