@@ -122,7 +122,7 @@ public sealed class PlanLoginTests : IDisposable
         Assert.Null((await PlanRegistration.LoadAsync(Registration, timeout.Token)).Client);
     }
 
-    [Theory, InlineData("method"), InlineData("path"), InlineData("media"), InlineData("length"), InlineData("code")]
+    [Theory, InlineData("method"), InlineData("path"), InlineData("media"), InlineData("length"), InlineData("code"), InlineData("field")]
     public async Task InvalidPairingCannotRedirectOrConsumeTheRealCode(string invalid)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -142,10 +142,13 @@ public sealed class PlanLoginTests : IDisposable
         };
         using var request = new HttpRequestMessage(invalid == "method" ? HttpMethod.Put : HttpMethod.Post,
             invalid == "path" ? new Uri(endpoint, "?extra=1") : endpoint);
-        request.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["pair"] = value });
+        request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            [invalid == "field" ? "next" : "pair"] = value
+        });
         if (invalid == "media") request.Content.Headers.ContentType = new("text/plain");
         using var rejected = await browser.SendAsync(request, ct);
-        Assert.Equal(invalid == "code" ? HttpStatusCode.Forbidden : HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Equal(invalid is "code" or "field" ? HttpStatusCode.Forbidden : HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Null(rejected.Headers.Location);
         Assert.False(pairing.IsCompleted);
         using var valid = new FormUrlEncodedContent(new Dictionary<string, string> { ["pair"] = code });
@@ -153,6 +156,46 @@ public sealed class PlanLoginTests : IDisposable
         await pairing.WaitAsync(ct);
         Assert.Equal(HttpStatusCode.SeeOther, accepted.StatusCode);
         Assert.True(accepted.Headers.Location == auth.Authorize("Fixture"));
+    }
+
+    [Fact]
+    public async Task ConcurrentPairingDeliversOneFixedRedirectAndStillRequiresTheCallback()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = timeout.Token;
+        using var listener = PlanAuthorization.Listen(out var port);
+        var auth = new PlanAuthorization(new(Guid.NewGuid()), port);
+        var destination = auth.Authorize("Fixture");
+        using var browser = Loopback();
+        var issued = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pairing = auth.PairAsync(listener, "Fixture", issued.SetResult, ct);
+        var code = (await issued.Task.WaitAsync(ct)).Split('-', 2)[1];
+
+        async Task<HttpResponseMessage> SubmitAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(auth.Callback, "/auth/extension"));
+            request.Headers.Add("X-Forwarded-Host", "untrusted.invalid");
+            request.Headers.Add("X-Forwarded-Proto", "https");
+            request.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["pair"] = code });
+            return await browser.SendAsync(request, ct);
+        }
+
+        var first = SubmitAsync();
+        var second = SubmitAsync();
+        await pairing.WaitAsync(ct);
+        var callback = auth.ReceiveAsync(listener, ct);
+        using var a = await first;
+        using var b = await second;
+        var (accepted, replay) = a.StatusCode == HttpStatusCode.SeeOther ? (a, b) : (b, a);
+        Assert.Equal(HttpStatusCode.SeeOther, accepted.StatusCode);
+        Assert.True(accepted.Headers.Location == destination);
+        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        Assert.Null(replay.Headers.Location);
+        Assert.False(callback.IsCompleted);
+
+        using var valid = await browser.GetAsync(auth.Callback + $"?state={auth.State}&code=fixture&client_id=issued", ct);
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        Assert.Equal(("issued", "fixture"), await callback.WaitAsync(ct));
     }
 
     [Fact]
