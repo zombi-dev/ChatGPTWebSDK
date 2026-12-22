@@ -7,8 +7,9 @@ using ChatGPTWebSdk.Codex;
 using ChatGPTWebSdk.Conversations;
 using ChatGPTWebSdk.OpenAI;
 using ChatGPTWebSdk.Protocol;
+using ChatGPTWebSdk.Plan;
 
-using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(args.FirstOrDefault() is "--hybrid" or "--browser" ? 20 : 3));
+using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(args.FirstOrDefault() is "--hybrid" or "--browser" or "--plan" or "--plan-extension" ? 20 : 3));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; deadline.Cancel(); };
 var ct = deadline.Token;
 try
@@ -55,6 +56,10 @@ try
                 Console.WriteLine($"Read {page.Items.Count} entries. No changes requested.");
             }
             break;
+        case "--plan":
+        case "--plan-extension":
+            await CheckPlanAsync(args[0] == "--plan-extension", ct);
+            break;
         case "--confirm":
             await using (var web = WebSession.Connect(Required("CHATGPT_WEB_AUTH"), WebExecutionMode.Hybrid))
             {
@@ -79,7 +84,7 @@ try
             await using (var web = args[0] == "--browser" ? WebSession.Interactive(browser)
                 : WebSession.Connect(Required("CHATGPT_WEB_AUTH"), WebExecutionMode.Hybrid, browser))
             {
-                var chat = web.Chat("interactive", new() { TemporaryChat = true });
+                var chat = web.Chat("interactive", new() { TemporaryChat = !Regular(args) });
                 var word = "SDK" + Random.Shared.Next(10000, 100000);
                 foreach (var prompt in new[] { "Respond with only " + word, "Repeat your previous word exactly." })
                 {
@@ -100,10 +105,10 @@ try
             {
                 var models = await web.GetModelsAsync(ct);
                 var selected = models.FirstOrDefault(m => m.IsDefault) ?? models.First();
-                var temporary = web.Chat("example", new() { TemporaryChat = true });
-                var reply = await temporary.SendAsync("Reply with OK.", selected, ct: ct);
-                if (string.IsNullOrWhiteSpace(reply.Text)) throw new InvalidOperationException();
-                Console.WriteLine("Received a temporary chat reply.");
+                var active = web.Chat("example", new() { TemporaryChat = !Regular(args) });
+                var reply = await active.SendAsync("Reply with OK.", selected, ct: ct);
+                if (reply.Text.Trim() != "OK") throw new InvalidOperationException();
+                Console.WriteLine("Confirmed a ChatGPT web reply.");
             }
             break;
         case "--api":
@@ -120,7 +125,7 @@ try
             }
             break;
         default:
-            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --web, --hybrid, --browser, --confirm or --api.");
+            Console.Error.WriteLine("Choose --check, --codex-check, --discover, --dot, --plan, --plan-extension, --web, --hybrid, --browser, --confirm or --api.");
             return 2;
     }
     return 0;
@@ -129,13 +134,66 @@ catch (Exception ex)
 {
     Console.Error.WriteLine(ex switch
     {
-        WebChallengeException e => $"Verification required at {e.Stage}. No automatic resend.",
+        WebChallengeException e => $"Verification required at {e.Stage} ({string.Join(", ", e.RequiredChallenges)}). No automatic resend.",
         BrowserInteractionException browser => $"Browser stopped at {browser.Stage} ({browser.Code}). {browser.Message}",
         OperationCanceledException => "Cancelled or timed out.",
         SdkException sdk => $"SDK error ({sdk.Code}).",
         _ => $"Example failed ({ex.GetType().Name}). Check configuration and connectivity."
     });
     return 1;
+}
+
+static bool Regular(string[] flags)
+{
+    if (flags.Length == 1) return false;
+    if (flags is [_, "--regular"]) return true;
+    throw new ArgumentException("Only --regular is supported for a saved web chat.");
+}
+
+static async Task CheckPlanAsync(bool extension, CancellationToken ct)
+{
+    if (extension && (Console.IsOutputRedirected || Console.IsInputRedirected))
+    {
+        Console.Error.WriteLine("Use a private interactive terminal for pairing.");
+        throw new InvalidOperationException();
+    }
+    var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    if (string.IsNullOrWhiteSpace(local)) throw new InvalidOperationException();
+    var file = Path.Combine(local, "ChatGPTWebSdk", "sdk-plan-registration.json");
+    Console.WriteLine("Continue with ChatGPT to run three synthetic turns using your plan. Manage access at https://chatgpt.com/settings/usage");
+    using var plan = extension
+        ? await ChatGptPlan.SignInWithExtensionAsync("ChatGPT Web SDK", file, ShowCode, ct)
+        : await ChatGptPlan.SignInAsync("ChatGPT Web SDK", file, ct: ct);
+    var models = await plan.GetModelsAsync(ct);
+    var selected = models.FirstOrDefault(m => m.IsDefault) ?? models[0];
+    Console.WriteLine($"Signed in. Found {models.Count} available models.");
+    var regular = plan.Chat("example");
+    var temporary = plan.Chat("example", temporary: true);
+    var word = "SDK" + Random.Shared.Next(10000, 50000);
+    var other = "SDK" + Random.Shared.Next(50000, 100000);
+    await ExpectAsync(regular, "Reply with only " + word, word);
+    await ExpectAsync(temporary, "Reply with only " + other, other);
+    await ExpectAsync(regular, "Repeat the previous word exactly.", word);
+
+    async Task ExpectAsync(PlanConversation thread, string prompt, string expected)
+    {
+        int updates = 0;
+        var reply = new StringBuilder();
+        await foreach (var delta in thread.StreamAsync(prompt, selected, ct: ct))
+        {
+            reply.Append(delta);
+            updates++;
+        }
+        if (reply.ToString().Trim() != expected) throw new InvalidOperationException();
+        Console.WriteLine($"Confirmed {(thread.Temporary ? "temporary" : "regular")} local turn with {updates} updates.");
+    }
+
+    static void ShowCode(string code)
+    {
+        // This interactive example needs a private display. Do not send this value to application logs.
+        Console.WriteLine("Enter this single-use code in the local extension. Keep it private.");
+        Console.WriteLine(code);
+    }
 }
 
 static string Required(string name)
