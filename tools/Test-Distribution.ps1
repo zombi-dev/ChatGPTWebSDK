@@ -5,6 +5,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $release = Join-Path $Stage 'release'
 $sums = Get-Content -LiteralPath "$release/SHA256SUMS.txt"
 if ($sums.Count -ne 8 -or @(Get-ChildItem -LiteralPath $release -File).Count -ne 9) { throw 'Unexpected number of release assets.' }
+# Match the public download table against this exact build, including the checksum file.
+$readme = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../README.md')
+$prefix = "https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v$Version/"
+foreach ($asset in (Get-ChildItem -LiteralPath $release -File)) {
+    $url = [regex]::Escape($prefix + $asset.Name)
+    if ($readme -cnotmatch "$url(?=[\s)]|$)") { throw "README is missing the download for $($asset.Name)." }
+}
 foreach ($line in $sums) {
     $digest, $name = $line -split '  ', 2
     if ([IO.Path]::GetFileName($name) -ne $name) { throw 'Unexpected asset path.' }

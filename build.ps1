@@ -11,6 +11,9 @@ try {
     if (!$SkipTests) { & ./test.ps1 -BuildRoot $BuildRoot }
     dotnet run --project examples/Native -c Release -- --check
     if ($LASTEXITCODE -ne 0) { throw 'Native example failed.' }
+    # No --live flag here. The README demo must build and exit without starting a sign-in.
+    dotnet run --project examples/PlanThreads -c Release --no-launch-profile
+    if ($LASTEXITCODE -ne 0) { throw 'PlanThreads offline check failed.' }
     $taskDist = Join-Path $PSScriptRoot "artifacts/dist/$taskVersion"
     # Build into a unique empty directory so stale outputs from older versions cannot enter an archive.
     $taskStage = Join-Path $PSScriptRoot ("artifacts/dist/staging-" + [guid]::NewGuid().ToString('N'))

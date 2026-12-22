@@ -3,7 +3,7 @@
 `VERSION` supplies the package, tool and extension version. Update both extension manifests and `extensions/chatgpt-auth/package.json` in the same version checkpoint. Keep the upstream OpenAI assembly version intact for binary compatibility.
 
 1. [Tests](../.github/workflows/tests.yml) checks the release commit on pushes, then runs the SDK, native integration, workflow and extension suites across Linux, Windows, Intel macOS and Apple Silicon macOS. Pull requests only run tests.
-2. [Build](../.github/workflows/build.yml) runs after the test matrix succeeds for a push or manual dispatch. The reusable job uses read-only permissions, builds portable assets, runs the native example offline, verifies archive contents, compiles the extracted QuickStart and runs clean .NET 8 consumers for each NuGet package. It also lints the Firefox extension.
+2. [Build](../.github/workflows/build.yml) runs after the test matrix succeeds for a push or manual dispatch. The reusable job uses read-only permissions, builds portable assets, runs the native example and README demo offline, checks the README download links against the release files, verifies archive contents, compiles the extracted QuickStart and runs clean .NET 8 consumers for each NuGet package. It also lints the Firefox extension.
 3. [Release](../.github/workflows/release.yml) accepts only successful same-repository default-branch pushes or manual runs. It verifies the originating workflow, branch, commit, version and artifacts. The publisher checks out no triggering code and executes no downloaded artifact. It reads the version and release notes as data.
 
 ## Local rehearsal
