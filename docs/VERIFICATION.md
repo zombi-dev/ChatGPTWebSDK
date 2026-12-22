@@ -2,6 +2,31 @@
 
 Use `pwsh -NoProfile -File ./build.ps1 -BuildRoot artifacts/build` from a clean checkout with .NET 8 and 10, Node.js and PowerShell installed. The main test command is `./test.ps1`. The build runs the offline native example, builds release packages, checks archive paths and checksums, compiles the extracted QuickStart and tests all three package choices in fresh consumers. The core and both integrations target .NET 8. The proxy and development tools target .NET 10.
 
+## Hosted results for 2.0.0
+
+[GitHub Actions](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51070420359) tested [the release commit](https://github.com/zombi-dev/ChatGPTWebSDK/commit/8c6f546a06b32407343dee2b35f0a16cd69074bf) on four runners. The counts include the C# SDK, OpenAI .NET integration, automation and extension suites.
+
+| Runner | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| [Ubuntu 26.04](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51070420359/job/157689284717) | 2,151 | 0 | 0 |
+| [Windows Server 2025](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51070420359/job/157689284990) | 2,140 | 0 | 11 |
+| [macOS 15 on Intel](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51070420359/job/157689285190) | 2,140 | 0 | 11 |
+| [macOS 15 on Apple silicon](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51070420359/job/157700384137) | 2,140 | 0 | 11 |
+
+Linux alone ran the 11 Chromium and ChromeDriver tests against a local web fixture. The other three runners skipped those tests by design. GitHub could not allocate an Apple silicon runner on the first attempt. The retry passed on the same commit.
+
+Live ChatGPT plan sign-in, generation and Firefox pairing were tested on Linux x64. Windows and macOS still need live browser and account checks. Mobile browsers and devices remain untested. The Firefox extension is unsigned and must be reloaded after restarting Firefox.
+
+## Published packages
+
+The [release workflow](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51075292323) published [v2.0.0](https://github.com/zombi-dev/ChatGPTWebSDK/releases/tag/v2.0.0) from the tested commit. An anonymous download of each of the eight archives matched the hosted build byte for byte. All eight matched [SHA256SUMS.txt](https://github.com/zombi-dev/ChatGPTWebSDK/releases/download/v2.0.0/SHA256SUMS.txt). GitHub CLI verified the release attestation and all nine uploaded files, including the checksum file.
+
+- Installed each GitHub-hosted NuGet package in a clean .NET 8 consumer on Linux. The three package manifests point to the release commit. Compiled QuickStart from the DLL archive and all four README examples from a fresh package cache. The local MCP example returned 42.
+- Compared the public replacement assembly with OpenAI .NET 2.14.0. All 8,767 public and protected signatures were present. Checked all four proxy modes on loopback, including rejection of unauthenticated requests.
+- Checked the downloaded SDK's extension pairing on loopback. An incorrect code was rejected, the correct code redirected once to the fixed sign-in service, and a replay was rejected. The test stopped before account sign-in.
+
+The packages are distributed as GitHub release assets. The [installation guide](../README.md#quickstart) configures a project-local NuGet source. To check a download from the repository checkout, run `gh release verify v2.0.0` and then `gh release verify-asset v2.0.0 ./ChatGPTWebSdk.2.0.0.nupkg` with your downloaded filename.
+
 ## Live generation checks, December 21–22, 2026
 
 **Plan access succeeded.** With the user's approval, the system browser and the temporary Firefox extension each completed OpenAI sign-in. The catalog showed nine eligible models for the tested account. The SDK sent synthetic prompts without manual message entry or chat links. Both runs delivered four text updates each for a regular and a temporary local thread. A follow-up recalled the regular thread's value after the intervening temporary turn. The paired run used a BrowserOnly session for the regular thread and Hybrid for the temporary thread. It also completed a low-effort turn and interrupted another stream locally. No server-side cancellation was confirmed.
@@ -36,7 +61,7 @@ The matching preflight results rule out a temporary-chat-only explanation for na
 | OpenAI platform | Local HTTP fixtures and a real loopback WebSocket exchange with fragmented responses, reuse, failure and replay handling | No billable platform key was used. Hosted responses, remote MCP, background cancellation and resumption still need a live acceptance run. |
 | Accounts | Synthetic Free, Plus, Pro and variant responses, unknown plans, disabled models and missing limits | One authorized web session and the installed Codex login were available. No claim of live acceptance for each tier. |
 | MCP | Local HTTP, real stdio test server, tools, scoped policy, malformed arguments, approvals, pending outcomes and duplicate IDs | An arbitrary third-party server can have additional authentication and transport requirements. |
-| Packaging | Local Linux builds, upstream public-signature comparison, archive and package consumers and extension checks | Desktop Firefox pairing was live. Chromium popup checks used a local fixture. Windows, macOS and mobile acceptance remain separate. |
+| Packaging | Linux builds, upstream public-signature comparison, archive and package consumers and extension checks | The signature check establishes API coverage. Applications should test behavior on their own runtime and backend. |
 
 ## Local replay of the redesigned interface
 

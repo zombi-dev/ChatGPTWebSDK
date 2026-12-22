@@ -18,7 +18,7 @@
   <a href="#license"><img alt="Project license MIT" src="https://img.shields.io/badge/code-MIT-167566"></a>
 </p>
 
-**ChatGPT Web SDK for C#** streams replies, works with images and PDFs, and keeps each user’s conversations separate. Connect an eligible ChatGPT plan, work with Codex, or use the official OpenAI .NET library alongside it.
+**ChatGPT Web SDK for C#** streams replies, handles images and PDFs, and keeps each user’s chats separate. Connect an eligible ChatGPT plan, work with Codex, or keep using the official OpenAI .NET library.
 
 > [!IMPORTANT]
 > **Where are my chats?** After browser sign-in, the SDK streams replies using your plan. Your app keeps the history. These threads stay out of the ChatGPT sidebar. [Automated website sends remain unverified.](#verified-support)
@@ -34,7 +34,7 @@
 
 ## Install
 
-[Build from source](#build-and-verify) or use the downloads below when [v2.0.0](https://github.com/zombi-dev/ChatGPTWebSDK/releases/tag/v2.0.0) is published. The release badge tracks the latest public version.
+Download [v2.0.0](https://github.com/zombi-dev/ChatGPTWebSDK/releases/tag/v2.0.0) or [build from source](#build-and-verify). All three NuGet packages are available from GitHub Releases.
 
 ### 1. Choose how to sign in
 
@@ -78,7 +78,7 @@ Prefer binaries? Download the [DLLs and QuickStart][dlls] or the [.NET 10 HTTP p
 
 ## Quickstart
 
-Use the .NET 8 SDK or later. The SDK ships as NuGet packages through GitHub Releases. Replace the path below with the folder containing the packages. This setup adds a source only to the new project and keeps nuget.org enabled for dependencies.
+Use the .NET 8 SDK or later. Replace the path below with the folder containing the downloaded packages. This setup adds a source only to the new project and keeps nuget.org enabled for dependencies.
 
 ```sh
 dotnet new console -n MyChat
@@ -217,7 +217,7 @@ Hybrid and BrowserOnly need local Chrome or Chromium and a matching ChromeDriver
 | **Website chats** | Authorized history reads worked. Verification blocked native sends for ordinary and temporary chats. Browser controls stopped before a confirmed send. |
 | **Dots and Codex** | Live Dot reads and Codex text, image and interruption checks passed. Dot sends need separate per-message authorization. Outgoing Dot attachments and token streaming remain unverified. |
 | **Desktop browsers** | Live Firefox pairing. Chromium popup and browser controls tested against local fixtures. No mobile acceptance run. |
-| **Platforms** | Built and tested on Linux x64. Windows and macOS are in the [CI matrix](.github/workflows/tests.yml) and await hosted verification for this revision. |
+| **Platforms** | [Hosted tests passed](https://github.com/zombi-dev/ChatGPTWebSDK/actions/runs/51070420359) on Linux, Windows and macOS 15 (Intel and Apple silicon). Only Linux ran the 11 Chromium tests. Live sign-in and generation were tested on Linux. |
 
 Model access varies by plan and workspace. We tested Free, Plus and Pro variants with fixtures and ran live checks on one account. [Verification record](docs/VERIFICATION.md) · [Plan API limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [GitHub Actions](https://github.com/zombi-dev/ChatGPTWebSDK/actions/workflows/tests.yml)
 
