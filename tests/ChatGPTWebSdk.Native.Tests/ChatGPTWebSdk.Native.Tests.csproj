@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);CHATGPTWEB_NATIVE</DefineConstants>
     <NoWarn>$(NoWarn);OPENAI001;OPENAI002;SCME0001;SCME0002</NoWarn>
   </PropertyGroup>
   <ItemGroup>
@@ -12,5 +13,6 @@
     <ProjectReference Include="../../src/ChatGPTWebSdk.Native/ChatGPTWebSdk.Native.csproj" />
     <Using Include="Xunit" />
     <Compile Include="../ChatGPTWebSdk.Tests/TestSupport.cs" Link="TestSupport.cs" />
+    <Compile Include="../ChatGPTWebSdk.Tests/CompatibleProviderTests.cs" Link="CompatibleProviderTests.cs" />
   </ItemGroup>
 </Project>
